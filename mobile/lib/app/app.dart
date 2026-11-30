@@ -4,7 +4,19 @@ import 'package:go_router/go_router.dart';
 
 import '../core/auth/session.dart';
 import '../features/auth/auth_pages.dart';
+import '../features/attendance/attendance.dart';
+import '../features/attendance/history_page.dart';
+import '../features/attendance/meeting_page.dart';
+import '../features/attendance/member_qr_page.dart';
 import '../features/auth/profile_page.dart';
+import '../features/operations/operations.dart';
+import '../features/operations/operations_page.dart';
+import '../features/study/asa_page.dart';
+import '../features/study/attendance_report_page.dart';
+import '../features/study/notes_page.dart';
+import '../features/study/quran_page.dart';
+import '../features/study/study.dart';
+import '../features/study/worship_page.dart';
 import 'theme.dart';
 
 class HalaqahApp extends ConsumerStatefulWidget {
@@ -84,16 +96,177 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
             builder: (_, _) => _shell(role, false),
             routes: [
               GoRoute(path: 'profil', builder: (_, _) => _shell(role, true)),
+              for (final section in _operationsRoutes(role))
+                GoRoute(
+                  path: section,
+                  builder: (_, _) => _operationsPage(role, section),
+                ),
+              for (final section in _attendanceRoutes(role))
+                GoRoute(
+                  path: section,
+                  builder: (_, _) => _attendancePage(role, section),
+                ),
+              for (final section in _studyRoutes(role))
+                GoRoute(
+                  path: section.$1,
+                  builder: (_, _) => _studyPage(role, section.$1),
+                ),
             ],
           ),
       ],
     );
   }
 
+  static List<String> _attendanceRoutes(Role role) => switch (role) {
+    Role.member => const ['qr', 'kehadiran'],
+    Role.mentor => const ['sesi', 'scan', 'riwayat-sesi'],
+    Role.operator => const [],
+  };
+
+  static List<(String, String, IconData)> _studyRoutes(Role role) =>
+      switch (role) {
+        Role.member => const [
+          ('amalan', 'Amalan Yaumi', Icons.checklist),
+          ('quran', 'Al-Qur’an', Icons.menu_book),
+          ('catatan', 'Catatan Saya', Icons.edit_note),
+          ('asa', 'Hasil ASA', Icons.assessment_outlined),
+        ],
+        Role.mentor => const [
+          ('amalan', 'Monitoring amalan', Icons.checklist),
+          ('asa', 'Penilaian ASA', Icons.assessment_outlined),
+        ],
+        Role.operator => const [
+          ('laporan', 'Laporan kehadiran', Icons.bar_chart),
+          ('amalan', 'Monitoring amalan', Icons.checklist),
+          ('asa', 'Ranking ASA', Icons.assessment_outlined),
+        ],
+      };
+
+  Widget _studyPage(Role role, String section) => ListenableBuilder(
+    listenable: _session,
+    builder: (_, _) {
+      final scope = _session.profile;
+      final backend = ref.read(studyProvider);
+      if (_session.phase != SessionPhase.active ||
+          scope == null ||
+          scope.role != role ||
+          backend == null) {
+        return const SizedBox.shrink();
+      }
+      return _StudyNavigator(
+        key: ValueKey((scope.id, scope.groupId, section)),
+        backend,
+        scope,
+        section,
+      );
+    },
+  );
+
+  static List<String> _operationsRoutes(Role role) => switch (role) {
+    Role.member => const [],
+    Role.mentor => const ['anggota', 'kandidat'],
+    Role.operator => const [
+      'ringkasan',
+      'operasional',
+      'akun',
+      'approval',
+      'kelompok',
+      'murabbi',
+    ],
+  };
+
+  Widget _operationsPage(Role role, String section) => ListenableBuilder(
+    listenable: _session,
+    builder: (context, _) {
+      final profile = _session.profile;
+      final repository = ref.read(operationsRepositoryProvider);
+      if (profile == null || profile.role != role || repository == null) {
+        return const SizedBox.shrink();
+      }
+      final key = ValueKey((profile.id, profile.groupId, section));
+      if (section == 'operasional') return OperationsMenu(key: key);
+      if (section == 'kelompok') {
+        return GroupsPage(key: key, repository: repository);
+      }
+      if (section == 'ringkasan') {
+        return DashboardPage(
+          key: key,
+          repository: repository,
+          attendance: ref.read(attendanceRepositoryProvider),
+        );
+      }
+      final roster = switch (section) {
+        'anggota' => Roster.members,
+        'kandidat' => Roster.candidates,
+        'approval' => Roster.approval,
+        'murabbi' => Roster.mentors,
+        _ => Roster.accounts,
+      };
+      return RosterPage(
+        key: key,
+        roster: roster,
+        repository: repository,
+        profile: profile,
+      );
+    },
+  );
+
   String _activeDestination(String path, Role role) {
-    final profilePath = '${role.home}/profil';
-    return path == profilePath ? profilePath : role.home;
+    final routes = [
+      'profil',
+      ..._attendanceRoutes(role),
+      ..._operationsRoutes(role),
+      ..._studyRoutes(role).map((entry) => entry.$1),
+    ];
+    return routes.any((section) => path == '${role.home}/$section')
+        ? path
+        : role.home;
   }
+
+  Widget _attendancePage(Role role, String section) => ListenableBuilder(
+    listenable: _session,
+    builder: (context, _) {
+      final profile = _session.profile;
+      final repository = ref.read(attendanceRepositoryProvider);
+      if (profile == null || profile.role != role || repository == null) {
+        return const SizedBox.shrink();
+      }
+      final groupId = profile.groupId;
+      final key = ValueKey((profile.id, groupId, section));
+      return switch (section) {
+        'qr' => MemberQrPage(
+          key: key,
+          repository: repository,
+          profile: profile,
+        ),
+        'kehadiran' => AttendanceHistoryPage<HistoryEntry>(
+          key: key,
+          title: 'Riwayat Kehadiran',
+          load: (offset) => repository.memberHistory(profile.id, offset),
+          itemBuilder: memberHistoryTile,
+        ),
+        'sesi' || 'scan' => MeetingPage(
+          key: key,
+          repository: repository,
+          groupId: groupId,
+          scanMode: section == 'scan',
+        ),
+        _ when groupId != null => AttendanceHistoryPage<Meeting>(
+          key: key,
+          title: 'Riwayat Sesi',
+          load: (offset) => repository.mentorHistory(groupId, offset),
+          itemBuilder: (context, item) =>
+              mentorHistoryTile(context, item, repository),
+        ),
+        _ => Scaffold(
+          appBar: AppBar(title: const Text('Riwayat Sesi')),
+          body: const Center(
+            child: Text('Belum ada kelompok. Hubungi Super Admin.'),
+          ),
+        ),
+      };
+    },
+  );
 
   Widget _shell(Role role, bool showProfile) => ListenableBuilder(
     listenable: _session,
@@ -108,6 +281,11 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
         showProfile: showProfile,
         session: _session,
         allowEmailChange: widget.allowEmailChange,
+        attendanceAvailable: ref.read(attendanceRepositoryProvider) != null,
+        operationsAvailable: ref.read(operationsRepositoryProvider) != null,
+        studySections: ref.read(studyProvider) == null
+            ? const []
+            : _studyRoutes(role),
       );
     },
   );
@@ -130,6 +308,45 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
   );
 }
 
+class _StudyNavigator extends StatefulWidget {
+  const _StudyNavigator(this.backend, this.scope, this.section, {super.key});
+  final StudyBackend backend;
+  final Profile scope;
+  final String section;
+
+  @override
+  State<_StudyNavigator> createState() => _StudyNavigatorState();
+}
+
+class _StudyNavigatorState extends State<_StudyNavigator> {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
+  Widget build(BuildContext context) => NavigatorPopHandler<Object?>(
+    onPopWithResult: (result) => _navigator.currentState?.pop(result),
+    child: Navigator(
+      key: _navigator,
+      onGenerateRoute: (_) => MaterialPageRoute(
+        builder: (context) {
+          final backend = widget.backend;
+          final scope = widget.scope;
+          return switch (widget.section) {
+            'amalan' when scope.role == Role.member => WorshipPage(
+              backend,
+              scope,
+            ),
+            'amalan' => WorshipRosterPage(backend, scope),
+            'quran' => QuranPage(backend, scope),
+            'catatan' => NotesPage(backend, scope),
+            'asa' => AsaPage(backend, scope),
+            _ => AttendanceReportPage(backend, scope),
+          };
+        },
+      ),
+    ),
+  );
+}
+
 class RoleShell extends StatelessWidget {
   const RoleShell({
     super.key,
@@ -137,12 +354,18 @@ class RoleShell extends StatelessWidget {
     required this.showProfile,
     required this.session,
     required this.allowEmailChange,
+    required this.attendanceAvailable,
+    required this.operationsAvailable,
+    this.studySections = const [],
   });
 
   final Profile profile;
   final bool showProfile;
   final SessionController session;
   final bool allowEmailChange;
+  final bool attendanceAvailable;
+  final bool operationsAvailable;
+  final List<(String, String, IconData)> studySections;
 
   @override
   Widget build(BuildContext context) {
@@ -187,6 +410,59 @@ class RoleShell extends StatelessWidget {
                   ),
                 ),
               ),
+              if (operationsAvailable && profile.role == Role.mentor)
+                ListTile(
+                  leading: const Icon(Icons.groups_outlined),
+                  title: const Text('Anggota Saya'),
+                  onTap: () => context.push('/mentor/anggota'),
+                ),
+              if (operationsAvailable && profile.role == Role.operator) ...[
+                FilledButton.icon(
+                  onPressed: () => context.push('/pengelola/ringkasan'),
+                  icon: const Icon(Icons.dashboard_outlined),
+                  label: const Text('Sesi aktif dan ringkasan'),
+                ),
+                OutlinedButton(
+                  onPressed: () => context.push('/pengelola/operasional'),
+                  child: const Text('Operasional'),
+                ),
+              ],
+              if (attendanceAvailable) ...[
+                const SizedBox(height: 16),
+                if (profile.role == Role.member) ...[
+                  FilledButton.icon(
+                    onPressed: () => context.push('/anggota/qr'),
+                    icon: const Icon(Icons.qr_code),
+                    label: const Text('Tampilkan QR'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => context.push('/anggota/kehadiran'),
+                    child: const Text('Riwayat kehadiran'),
+                  ),
+                ] else if (profile.role == Role.mentor) ...[
+                  FilledButton.icon(
+                    onPressed: () => context.push('/mentor/sesi'),
+                    icon: const Icon(Icons.event_note_outlined),
+                    label: const Text('Kelola sesi'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/mentor/scan'),
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Scan absen'),
+                  ),
+                  TextButton(
+                    onPressed: () => context.push('/mentor/riwayat-sesi'),
+                    child: const Text('Riwayat sesi'),
+                  ),
+                ],
+              ],
+              for (final (route, title, routeIcon) in studySections)
+                ListTile(
+                  leading: Icon(routeIcon),
+                  title: Text(title),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('${profile.role.home}/$route'),
+                ),
             ],
           );
     return Scaffold(

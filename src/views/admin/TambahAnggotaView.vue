@@ -28,6 +28,7 @@ async function fetchCandidates() {
     .from('profiles')
     .select('id, nama, nim, prodi, kelas, angkatan')
     .is('group_id', null)
+    .eq('role', 'user')
     .eq('status_akun', 'aktif')
     .order('nama', { ascending: true })
 
@@ -44,13 +45,21 @@ async function handleAssign(userId) {
 
   assignLoading.value = new Set([...assignLoading.value, userId])
   try {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('profiles')
       .update({ group_id: adminGroupId.value })
       .eq('id', userId)
+      .eq('role', 'user')
+      .eq('status_akun', 'aktif')
       .is('group_id', null)
+      .select('id')
 
     if (error) throw error
+    if (!data?.length) {
+      await fetchCandidates()
+      appStore.showToast('Kandidat sudah berubah atau telah ditugaskan', 'warning')
+      return
+    }
     appStore.showToast('Anggota ditambahkan ke kelompok')
     candidates.value = candidates.value.filter(c => c.id !== userId)
   } catch (e) {

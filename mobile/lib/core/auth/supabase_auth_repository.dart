@@ -72,7 +72,7 @@ class SupabaseAuthRepository implements AuthRepository {
     final row = await _client
         .from('profiles')
         .select(
-          'id,nama,nim,email,no_hp,role,status_akun,groups(nama_kelompok)',
+          'id,nama,nim,email,no_hp,role,status_akun,group_id,groups(nama_kelompok)',
         )
         .eq('id', id)
         .maybeSingle();
@@ -115,6 +115,7 @@ class SupabaseAuthRepository implements AuthRepository {
       nim: row['nim'] as String?,
       phone: row['no_hp'] as String?,
       groupName: group?['nama_kelompok'] as String?,
+      groupId: row['group_id'] as String?,
     );
   }
 

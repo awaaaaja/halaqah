@@ -87,6 +87,37 @@ try {
   await db.exec('reset role');
   console.log('Fixture NIM lookup and approval assertions passed.');
 
+
+  const group = '20000000-0000-4000-8000-000000000001';
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [mentor]);
+  const { rows: [session] } = await db.query(
+    "insert into sessions(group_id,judul_materi,created_by) values ($1,'Liqa fixture',$2) returning id",
+    [group, mentor],
+  );
+  await assert.rejects(
+    db.query("insert into sessions(group_id,created_by) values($1,$2)", [group, mentor]),
+    { code: '23505' },
+  );
+  const checkIn = "insert into attendances(session_id,user_id,scanned_by,status) values($1,$2,$3,'hadir')";
+  await db.query(checkIn, [session.id, owner, mentor]);
+  await assert.rejects(db.query(checkIn, [session.id, owner, mentor]), { code: '23505' });
+  await db.query("update sessions set is_open=false, ditutup_at=now() where id=$1", [session.id]);
+  await db.exec('reset role');
+
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
+  const countHistory = () => db.query(
+    "select count(*)::int as total from attendances a join sessions s on s.id=a.session_id where a.user_id=auth.uid()",
+  );
+  assert.equal((await countHistory()).rows[0].total, 1);
+  await db.exec('reset role');
+  await db.exec("update profiles set group_id=null where id='10000000-0000-4000-8000-000000000001'");
+  await db.exec('set role authenticated');
+  const totalAfterMove = (await countHistory()).rows[0].total;
+  assert.equal(totalAfterMove, 0);
+  await db.exec('reset role');
+  console.log('Fixture attendance verified unique open session, unique check-in, and history visibility before/after a group change.');
   const queries = {
     version: 'show server_version',
     policies: "select tablename, cmd, count(*)::int from pg_policies where schemaname='public' group by tablename,cmd order by tablename,cmd",

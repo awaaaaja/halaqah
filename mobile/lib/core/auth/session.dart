@@ -47,6 +47,7 @@ class Profile {
     this.nim,
     this.phone,
     this.groupName,
+    this.groupId,
   });
 
   final String id;
@@ -57,6 +58,7 @@ class Profile {
   final String? nim;
   final String? phone;
   final String? groupName;
+  final String? groupId;
 }
 
 class SessionIssue implements Exception {

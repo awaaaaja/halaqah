@@ -3,5 +3,10 @@
   "SUPABASE_URL": "http://10.0.2.2:54321",
   "SUPABASE_PUBLISHABLE_KEY": "<public anon or publishable key>",
   "ALLOW_SIGNUP": false,
-  "ALLOW_EMAIL_CHANGE": false
+  "ALLOW_EMAIL_CHANGE": false,
+  "ALLOW_ATTENDANCE_WRITES": false,
+  "ALLOW_OPERATIONS_WRITES": false,
+  "ALLOW_WORSHIP_MONITORING": false,
+  "ALLOW_ASA_ACCESS": false,
+  "ALLOW_REPORTS": false
 }

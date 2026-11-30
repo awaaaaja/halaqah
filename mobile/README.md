@@ -25,6 +25,14 @@ flutter build apk --debug --flavor staging --dart-define-from-file=staging.local
 
 Validasi login tiap role, NIM/email, buka ulang app, perubahan status pada resume, dan konfirmasi email di perangkat nyata memakai project uji. File APK debug hanya untuk pengujian internal. Signing distribusi belum dikonfigurasi.
 
+## QR dan kehadiran
+
+Anggota membuka kartu QR dan riwayat dari Beranda. Murabbi membuka sesi, scanner dan riwayat dari shell Sesi. Opsi ALLOW_ATTENDANCE_WRITES bernilai false pada contoh build. Jalankan aksi tulis dengan fixture terisolasi, lalu verifikasi A01, A05 dan A09 sebelum aktivasi produksi. Detail kontrak dan bukti ada di [verifikasi Sprint 02](../docs-mobile/SPRINT-02-VERIFICATION.md).
+
+## Operasional
+
+Murabbi dapat membuka daftar anggota dan kandidat. Super Admin dapat membuka direktori akun, approval, kelompok dan Murabbi, serta ringkasan sesi aktif. Mutasi memakai flag ALLOW_OPERATIONS_WRITES. Contoh dan build staging membiarkannya nonaktif saat kontrak akses server masih diverifikasi. Lihat [bukti dan fixture Sprint 03](../docs-mobile/SPRINT-03-VERIFICATION.md).
+
 ## Verifikasi terisolasi
 
 `tool/replay_contract.mjs` menerima path paket `@electric-sql/pglite@0.3.15` dari direktori sementara. Skrip menjalankan migrasi repo pada DB in-memory dengan claim Auth dan grant basis sintetis, memeriksa scope catatan dan konfigurasi akun, lalu mencetak metadata catalog. Pengujian ini melengkapi full Supabase staging dan dapat berjalan tanpa Docker.

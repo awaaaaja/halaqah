@@ -6,6 +6,11 @@ import 'app/app.dart';
 import 'core/auth/session.dart';
 import 'core/auth/supabase_auth_repository.dart';
 import 'core/config/app_config.dart';
+import 'features/attendance/attendance.dart';
+import 'features/attendance/supabase_attendance_repository.dart';
+import 'features/operations/operations.dart';
+import 'features/operations/supabase_operations_repository.dart';
+import 'features/study/study.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +35,35 @@ Future<void> main() async {
     final repository = SupabaseAuthRepository(Supabase.instance.client, config);
     runApp(
       ProviderScope(
-        overrides: [authRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repository),
+          studyProvider.overrideWithValue(
+            StudyBackend(
+              Supabase.instance.client,
+              monitoring: const bool.fromEnvironment(
+                'ALLOW_WORSHIP_MONITORING',
+              ),
+              asa: const bool.fromEnvironment('ALLOW_ASA_ACCESS'),
+              reports: const bool.fromEnvironment('ALLOW_REPORTS'),
+            ),
+          ),
+          operationsRepositoryProvider.overrideWithValue(
+            SupabaseOperationsRepository(
+              Supabase.instance.client,
+              writesEnabled: const bool.fromEnvironment(
+                'ALLOW_OPERATIONS_WRITES',
+              ),
+            ),
+          ),
+          attendanceRepositoryProvider.overrideWithValue(
+            SupabaseAttendanceRepository(
+              Supabase.instance.client,
+              writesEnabled: const bool.fromEnvironment(
+                'ALLOW_ATTENDANCE_WRITES',
+              ),
+            ),
+          ),
+        ],
         child: HalaqahApp(
           allowSignup: config.allowSignup,
           allowEmailChange: config.allowEmailChange,

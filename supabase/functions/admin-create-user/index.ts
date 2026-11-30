@@ -2,8 +2,9 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts"
 import { createClient } from "@supabase/supabase-js"
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!
-const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+const responseFields = "id,role,status_akun,group_id"
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
 Deno.serve(async (req) => {
   try {
@@ -16,7 +17,7 @@ Deno.serve(async (req) => {
     }
 
     const authHeader = req.headers.get("Authorization") || ""
-    const jwt = authHeader.replace("Bearer ", "")
+    const jwt = /^Bearer\s+(\S+)$/i.exec(authHeader)?.[1]
 
     if (!jwt) {
       return json({ error: "Missing Authorization header" }, 401)
@@ -30,16 +31,16 @@ Deno.serve(async (req) => {
     const { data: { user: caller }, error: authErr } = await adminClient.auth.getUser(jwt)
 
     if (authErr || !caller) {
-      return json({ error: "Unauthorized: " + (authErr?.message || "unknown") }, 401)
+      return json({ error: "Unauthorized" }, 401)
     }
 
     const { data: profile, error: profileErr } = await adminClient
       .from("profiles")
-      .select("role")
+      .select("role,status_akun")
       .eq("id", caller.id)
       .single()
 
-    if (profileErr || profile?.role !== "super_admin") {
+    if (profileErr || profile?.role !== "super_admin" || profile?.status_akun !== "aktif") {
       return json({ error: "Forbidden: only super_admin can use this function" }, 403)
     }
 
@@ -50,26 +51,30 @@ Deno.serve(async (req) => {
     } catch (_) {
       return json({ error: "Invalid JSON body" }, 400)
     }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "Invalid request" }, 400)
+    }
+
     const action = body._action || "create"
 
     if (action === "create") {
-      return handleCreate(body, adminClient)
+      return await handleCreate(body, adminClient)
     }
 
     if (action === "update") {
-      return handleUpdate(body, adminClient)
+      return await handleUpdate(body, adminClient, caller.id)
     }
 
-    return json({ error: `Unknown action: ${action}` }, 400)
-  } catch (e) {
-    return json({ error: "Internal error: " + (e?.message || e) }, 500)
+    return json({ error: "Unknown action" }, 400)
+  } catch (_) {
+    return json({ error: "Internal error" }, 500)
   }
 })
 
 async function handleCreate(body, adminClient) {
   const { email, password, nama, nim, prodi, kelas, angkatan, no_hp, role, group_id } = body
 
-  if (!email || !password || !nama || !role) {
+  if (typeof email !== "string" || !email.trim() || typeof password !== "string" || typeof nama !== "string" || !nama.trim() || !role) {
     return json({ error: "Missing required fields: email, password, nama, role" }, 400)
   }
 
@@ -82,6 +87,10 @@ async function handleCreate(body, adminClient) {
     return json({ error: "Password must be at least 6 characters" }, 400)
   }
 
+  if (group_id && (typeof group_id !== "string" || !uuidPattern.test(group_id))) {
+    return json({ error: "Invalid group" }, 400)
+  }
+
   const { data: authUser, error: createErr } = await adminClient.auth.admin.createUser({
     email,
     password,
@@ -90,7 +99,7 @@ async function handleCreate(body, adminClient) {
   })
 
   if (createErr) {
-    return json({ error: createErr.message }, 400)
+    return json({ error: "Unable to create account" }, 400)
   }
 
   // Trigger handle_new_user sudah insert row ke profiles(id, nama, email).
@@ -109,21 +118,24 @@ async function handleCreate(body, adminClient) {
       status_akun: "aktif",
     })
     .eq("id", authUser.user.id)
-    .select()
+    .select(responseFields)
     .single()
 
   if (updateErr) {
-    await adminClient.auth.admin.deleteUser(authUser.user.id)
-    return json({ error: updateErr.message }, 400)
+    const { error: cleanupErr } = await adminClient.auth.admin.deleteUser(authUser.user.id)
+    if (cleanupErr) {
+      return json({ error: "Account creation outcome needs review" }, 503)
+    }
+    return json({ error: "Unable to set account profile" }, 400)
   }
 
   return json({ success: true, user_id: authUser.user.id, profile: newProfile })
 }
 
-async function handleUpdate(body, adminClient) {
+async function handleUpdate(body, adminClient, callerId) {
   const { user_id, nama, nim, prodi, kelas, angkatan, no_hp, role, group_id, status_akun } = body
 
-  if (!user_id) {
+  if (typeof user_id !== "string" || !uuidPattern.test(user_id)) {
     return json({ error: "Missing required field: user_id" }, 400)
   }
 
@@ -141,9 +153,10 @@ async function handleUpdate(body, adminClient) {
     }
     payload.role = role
   }
-  // Only update group_id if it's a valid UUID — empty string or null means "preserve existing"
-  // To explicitly remove from group, send group_id: null (not empty string)
-  if (group_id !== undefined && group_id !== null && group_id !== '' && typeof group_id === 'string' && group_id.length > 0) {
+  if (group_id !== undefined && group_id !== "") {
+    if (group_id !== null && (typeof group_id !== "string" || !uuidPattern.test(group_id))) {
+      return json({ error: "Invalid group" }, 400)
+    }
     payload.group_id = group_id
   }
   if (status_akun !== undefined) {
@@ -154,6 +167,12 @@ async function handleUpdate(body, adminClient) {
     payload.status_akun = status_akun
   }
 
+  if (user_id === callerId &&
+      ((role !== undefined && role !== "super_admin") ||
+       (status_akun !== undefined && status_akun !== "aktif"))) {
+    return json({ error: "Cannot change access of current administrator" }, 409)
+  }
+
   if (Object.keys(payload).length === 0) {
     return json({ error: "No fields to update" }, 400)
   }
@@ -162,11 +181,11 @@ async function handleUpdate(body, adminClient) {
     .from("profiles")
     .update(payload)
     .eq("id", user_id)
-    .select()
+    .select(responseFields)
     .single()
 
   if (updateErr) {
-    return json({ error: updateErr.message }, 400)
+    return json({ error: "Unable to update profile" }, 400)
   }
 
   return json({ success: true, profile: updatedProfile })
