@@ -67,11 +67,10 @@ export const useAuthStore = defineStore('auth', () => {
       }
     })
     if (error) throw error
-    if (signUpData.session) {
-      user.value = signUpData.session.user
-    } else if (signUpData.user) {
-      user.value = signUpData.user
-    }
+    if (!signUpData.session) return false
+    user.value = signUpData.session.user
+    await fetchProfile()
+    return true
   }
 
   async function updateProfile(profileData) {

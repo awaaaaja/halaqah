@@ -261,7 +261,7 @@ router.beforeEach(async (to, from, next) => {
     }
 
     if (!profile) {
-      return next('/login')
+      return to.path === '/login' ? next() : next('/login')
     }
 
     if (profile.status_akun === 'pending') {

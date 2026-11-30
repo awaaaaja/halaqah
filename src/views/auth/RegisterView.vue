@@ -19,6 +19,7 @@ const form = ref({
 })
 const error = ref('')
 const loading = ref(false)
+const confirmationRequired = ref(false)
 
 async function handleRegister() {
   error.value = ''
@@ -28,7 +29,7 @@ async function handleRegister() {
   }
   loading.value = true
   try {
-    await authStore.register({
+    const hasSession = await authStore.register({
       email: form.value.email,
       password: form.value.password,
       nama: form.value.nama,
@@ -39,7 +40,11 @@ async function handleRegister() {
       no_hp: form.value.no_hp
     })
 
-    router.push('/pending')
+    if (hasSession) {
+      await router.push('/pending')
+    } else {
+      confirmationRequired.value = true
+    }
   } catch (e) {
     error.value = e.message
   } finally {
@@ -58,7 +63,10 @@ async function handleRegister() {
 
     <!-- Form -->
     <div class="w-full max-w-sm bg-white rounded-2xl shadow-xl p-6 animate-slide-up">
-      <form @submit.prevent="handleRegister" class="space-y-3.5">
+      <div v-if="confirmationRequired" class="text-sm text-gray-700">
+        Periksa email untuk konfirmasi akun sebelum masuk.
+      </div>
+      <form v-else @submit.prevent="handleRegister" class="space-y-3.5">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Nama Lengkap</label>
           <input v-model="form.nama" type="text" required placeholder="Nama lengkap"
