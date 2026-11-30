@@ -1,0 +1,25 @@
+name: halaqah_mobile
+description: Aplikasi mobile Halaqah.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.14.0 <4.0.0'
+  flutter: '>=3.50.1'
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  flutter_riverpod: ^3.0.0
+  flutter_secure_storage: ^10.0.0
+  go_router: ^17.0.0
+  material_ui: ^1.11.1
+  supabase_flutter: ^2.18.3
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  http: ^1.6.0
+
+flutter:
+  uses-material-design: true

@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { readdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+if (!process.argv[2]) throw new Error('Provide the path to a temporary @electric-sql/pglite package.');
+const root = process.argv[2];
+const { PGlite } = await import(pathToFileURL(resolve(root, 'dist/index.js')));
+const { pgcrypto } = await import(pathToFileURL(resolve(root, 'dist/contrib/pgcrypto.js')));
+const migrations = new URL('../../supabase/migrations/', import.meta.url);
+const db = new PGlite({ extensions: { pgcrypto } });
+
+try {
+  // Synthetic stand-in for the Supabase-provided roles, Auth table, and request claims.
+  await db.exec(`
+    create role anon nologin;
+    create role authenticated nologin;
+    create schema auth;
+    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
+    create function auth.uid() returns uuid language sql stable
+      as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create function auth.role() returns text language sql stable
+      as $$ select nullif(current_setting('request.jwt.claim.role', true), '') $$;
+    grant usage on schema auth to anon, authenticated;
+    alter default privileges in schema public
+      grant select, insert, update, delete on tables to anon, authenticated;
+    create publication supabase_realtime;
+  `);
+
+  const files = (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort();
+  for (const file of files) {
+    await db.exec(await readFile(new URL(file, migrations), 'utf8'));
+    console.log('Applied', file);
+  }
+
+  const owner = '10000000-0000-4000-8000-000000000001';
+  const pending = '10000000-0000-4000-8000-000000000002';
+  const mentor = '10000000-0000-4000-8000-000000000003';
+  const operator = '10000000-0000-4000-8000-000000000004';
+  for (const [id, identifier] of [[owner, 'UJI-A'], [pending, 'UJI-B'], [mentor, 'UJI-C'], [operator, 'UJI-D']]) {
+    await db.query('insert into auth.users values ($1,$2,$3)', [
+      id, identifier.toLowerCase() + '@example.invalid',
+      JSON.stringify({ nama: 'Profil fixture', nim: identifier }),
+    ]);
+  }
+  await db.exec("insert into groups (id,nama_kelompok) values ('20000000-0000-4000-8000-000000000001','Kelompok Uji')");
+  await db.query(`update profiles set group_id = '20000000-0000-4000-8000-000000000001',
+    status_akun = 'aktif' where id != $1`, [pending]);
+  await db.query("update profiles set role = 'admin' where id = $1", [mentor]);
+  await db.query("update profiles set role = 'super_admin' where id = $1", [operator]);
+  await db.query("insert into notes (user_id, isi_catatan) values ($1,'Catatan sintetis')", [owner]);
+
+  const { rows: [grants] } = await db.query(`select
+    has_column_privilege('authenticated','profiles','qr_token','SELECT') as qr_token_select,
+    has_column_privilege('authenticated','profiles','role','UPDATE') as profile_role_update,
+    has_column_privilege('authenticated','penilaian_asa','posttest','SELECT') as posttest_select`);
+  assert.equal(grants.qr_token_select, false);
+
+  for (const id of [owner, pending, mentor, operator]) {
+    await db.exec('set role authenticated');
+    await db.query("select set_config('request.jwt.claim.role','authenticated',false), set_config('request.jwt.claim.sub',$1,false)", [id]);
+    const { rows: [row] } = await db.query(`select
+      (select count(*)::int from profiles) as profiles,
+      (select count(*)::int from groups) as groups,
+      (select count(*)::int from notes) as notes,
+      (select status_akun from profiles where id=auth.uid()) as status`);
+    assert.equal(row.notes, id === owner ? 1 : 0);
+    assert.equal(row.status, id === pending ? 'pending' : 'aktif');
+    console.log('Fixture', row);
+    await db.exec('reset role');
+  }
+
+  await db.exec('set role anon');
+  const { rows: [nimLookup] } = await db.query(
+    'select get_email_by_nim($1) as email', ['UJI-A'],
+  );
+  assert.equal(nimLookup.email, 'uji-a@example.invalid');
+  await db.exec('reset role');
+
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [operator]);
+  await db.query("select approve_user($1,'aktif')", [pending]);
+  const { rows: [approved] } = await db.query(
+    'select status_akun from profiles where id=$1', [pending],
+  );
+  assert.equal(approved.status_akun, 'aktif');
+  await db.exec('reset role');
+  console.log('Fixture NIM lookup and approval assertions passed.');
+
+  const queries = {
+    version: 'show server_version',
+    policies: "select tablename, cmd, count(*)::int from pg_policies where schemaname='public' group by tablename,cmd order by tablename,cmd",
+    functions: `select proname, pg_get_function_identity_arguments(p.oid) as arguments,
+      prosecdef as definer, pg_get_userbyid(proowner) as owner,
+      has_function_privilege('anon',p.oid,'EXECUTE') as anon_execute,
+      has_function_privilege('authenticated',p.oid,'EXECUTE') as authenticated_execute
+      from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and proname in ('calculate_penilaian','get_penilaian_with_profile',
+        'get_my_qr_token','get_profile_by_token','get_email_by_nim','approve_user')
+      order by proname,arguments`,
+    view: "select relname, reloptions, pg_get_userbyid(relowner) as owner from pg_class where relname='penilaian_user_view'",
+    publication: "select tablename from pg_publication_tables where pubname='supabase_realtime' order by tablename",
+  };
+  const catalog = {};
+  for (const [name, query] of Object.entries(queries)) catalog[name] = (await db.query(query)).rows;
+  console.log(JSON.stringify({ migrationCount: files.length, grants, ...catalog }, null, 2));
+} finally {
+  await db.close();
+}
