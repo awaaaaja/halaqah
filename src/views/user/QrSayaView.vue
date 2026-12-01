@@ -39,13 +39,12 @@ onMounted(async () => {
 async function loadQrToken() {
   const { data, error } = await supabase.rpc('get_my_qr_token')
   if (error) {
-    console.error('[QrSaya] get_my_qr_token:', error.message)
-    qrError.value = error.message
+    qrError.value = 'QR belum dapat dimuat.'
     qrToken.value = null
     return
   }
-  qrError.value = ''
   qrToken.value = data || null
+  qrError.value = qrToken.value ? '' : 'QR belum tersedia untuk akun ini.'
 }
 
 async function loadStats() {
@@ -224,7 +223,7 @@ const kehadiranRate = computed(() => {
         Memuat data...
       </div>
       <QRCard
-        v-else
+        v-else-if="qrToken"
         :qr-token="qrToken"
         :nama="profile.nama"
         :nim="profile.nim"
@@ -233,7 +232,8 @@ const kehadiranRate = computed(() => {
         :nama-kelompok="namaKelompok"
       />
       <div v-if="qrError" class="mt-3 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-600">
-        Gagal memuat QR: {{ qrError }}
+        {{ qrError }}
+        <button type="button" class="font-semibold underline" @click="loadQrToken">Coba lagi</button>
       </div>
 
       <!-- Tips -->

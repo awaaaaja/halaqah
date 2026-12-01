@@ -49,39 +49,19 @@ function openEdit(g) {
   showForm.value = true
 }
 
-async function syncMurabbiGroup(groupId) {
-  const newMurabbi = form.value.murabbi_id || null
-  if (oldMurabbiId.value && oldMurabbiId.value !== newMurabbi) {
-    const { error } = await supabase.from('profiles').update({ group_id: null }).eq('id', oldMurabbiId.value).eq('group_id', groupId)
-    if (error) throw new Error('Gagal melepas murabbi lama: ' + error.message)
-  }
-  if (newMurabbi) {
-    const { error } = await supabase.from('profiles').update({ group_id: groupId }).eq('id', newMurabbi)
-    if (error) throw new Error('Gagal menetapkan murabbi baru: ' + error.message)
-  }
-}
-
 async function handleSave() {
   if (!form.value.nama_kelompok) return
   formLoading.value = true
   try {
-    const payload = {
-      nama_kelompok: form.value.nama_kelompok,
-      deskripsi: form.value.deskripsi || null,
-      murabbi_id: form.value.murabbi_id || null
-    }
-
-    if (editId.value) {
-      const { error } = await supabase.from('groups').update(payload).eq('id', editId.value)
-      if (error) throw error
-      await syncMurabbiGroup(editId.value)
-      appStore.showToast('Kelompok diperbarui')
-    } else {
-      const { data, error } = await supabase.from('groups').insert(payload).select('id').single()
-      if (error) throw error
-      await syncMurabbiGroup(data.id)
-      appStore.showToast('Kelompok baru dibuat')
-    }
+    const { error } = await supabase.rpc('save_group_with_mentor', {
+      p_group_id: editId.value,
+      p_name: form.value.nama_kelompok,
+      p_description: form.value.deskripsi || null,
+      p_expected_mentor: oldMurabbiId.value,
+      p_next_mentor: form.value.murabbi_id || null
+    })
+    if (error) throw error
+    appStore.showToast(editId.value ? 'Kelompok diperbarui' : 'Kelompok baru dibuat')
     showForm.value = false
     await loadData()
   } catch (e) {
@@ -95,16 +75,10 @@ async function handleDelete(groupId) {
   confirmDeleteId.value = null
   deleting.value = new Set([...deleting.value, groupId])
   try {
-    const { count: sesiCount, error: se } = await supabase
-      .from('sessions').select('id', { count: 'exact', head: true }).eq('group_id', groupId)
-    if (se) throw se
-    if (sesiCount > 0) {
-      throw new Error('Grup punya riwayat sesi — hapus sesi-nya dulu atau nonaktifkan grup')
-    }
-    const { error: ue } = await supabase
-      .from('profiles').update({ group_id: null }).eq('group_id', groupId)
-    if (ue) throw ue
-    const { error } = await supabase.from('groups').delete().eq('id', groupId)
+    const { error } = await supabase.rpc('delete_group_safely', {
+      p_group_id: groupId,
+      p_detach_members: true
+    })
     if (error) throw error
     appStore.showToast('Kelompok dihapus')
     await loadData()

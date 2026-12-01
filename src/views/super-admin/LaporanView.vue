@@ -11,6 +11,11 @@ const appStore = useAppStore()
 const groups = ref([])
 const allData = ref([])
 const loading = ref(true)
+const loadError = ref('')
+const appliedRange = ref(null)
+let reportRevision = 0
+const pageSize = 200
+const reportLimit = 5000
 
 const dateStart = ref(new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0])
 const dateEnd = ref(new Date().toISOString().split('T')[0])
@@ -43,37 +48,62 @@ const filteredData = computed(() => {
   return d
 })
 
+async function readReportPages(query) {
+  const rows = []
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await query().range(start, start + pageSize - 1)
+    if (error) throw error
+    rows.push(...data)
+    if (rows.length > reportLimit) throw new Error('Pilih rentang tanggal yang lebih sempit.')
+    if (data.length < pageSize) return rows
+  }
+}
+
 async function loadData() {
-  if (dateStart.value > dateEnd.value) {
-    appStore.showToast('Tanggal mulai harus sebelum tanggal akhir', 'warning')
+  const range = { from: dateStart.value, until: dateEnd.value }
+  if (!range.from || !range.until || range.from > range.until) {
+    appStore.showToast('Pilih rentang tanggal yang valid', 'warning')
     return
   }
+  const revision = ++reportRevision
   loading.value = true
-  const { data: g } = await supabase.from('groups').select('id, nama_kelompok').order('nama_kelompok')
-  groups.value = g || []
+  loadError.value = ''
+  try {
+    const [groupRows, sessions] = await Promise.all([
+      readReportPages(() => supabase.from('groups').select('id,nama_kelompok').order('nama_kelompok').order('id')),
+      readReportPages(() => supabase.from('sessions')
+        .select('id,tanggal,judul_materi,is_open,group_id,created_by,groups!inner(nama_kelompok),dibuka_at,ditutup_at,profiles!sessions_created_by_fkey(nama)')
+        .gte('tanggal', range.from).lte('tanggal', range.until)
+        .order('tanggal', { ascending: false }).order('id'))
+    ])
+    const attMap = {}
+    let attendanceCount = 0
+    for (let start = 0; start < sessions.length; start += 100) {
+      if (revision !== reportRevision) return
+      const ids = sessions.slice(start, start + 100).map(session => session.id)
+      const rows = await readReportPages(() => supabase.from('attendances')
+        .select('session_id,user_id,status,waktu_absen,profiles!attendances_user_id_fkey(nama,nim)')
+        .in('session_id', ids).order('session_id').order('user_id'))
+      attendanceCount += rows.length
+      if (attendanceCount > reportLimit) throw new Error('Pilih rentang tanggal yang lebih sempit.')
+      for (const row of rows) (attMap[row.session_id] ??= []).push(row)
+    }
+    if (revision !== reportRevision) return
+    groups.value = groupRows
+    appliedRange.value = range
+    allData.value = summarizeSessions(sessions, attMap)
+  } catch (error) {
+    if (revision !== reportRevision) return
+    allData.value = []
+    appliedRange.value = null
+    loadError.value = error.message || 'Laporan belum dapat dimuat.'
+  } finally {
+    if (revision === reportRevision) loading.value = false
+  }
+}
 
-  const { data: sessions } = await supabase
-    .from('sessions')
-    .select('id, tanggal, judul_materi, is_open, group_id, created_by, groups!inner(nama_kelompok), dibuka_at, ditutup_at, profiles!sessions_created_by_fkey(nama)')
-    .gte('tanggal', dateStart.value)
-    .lte('tanggal', dateEnd.value)
-    .order('tanggal', { ascending: false })
-
-  if (!sessions || sessions.length === 0) { allData.value = []; loading.value = false; return }
-
-  const sessionIds = sessions.map(s => s.id)
-  const { data: atts } = await supabase
-    .from('attendances')
-    .select('session_id, user_id, status, waktu_absen, profiles!attendances_user_id_fkey(nama, nim)')
-    .in('session_id', sessionIds)
-
-  const attMap = {}
-  ;(atts || []).forEach(a => {
-    if (!attMap[a.session_id]) attMap[a.session_id] = []
-    attMap[a.session_id].push(a)
-  })
-
-  allData.value = sessions.map(s => {
+function summarizeSessions(sessions, attMap) {
+  return sessions.map(s => {
     const list = attMap[s.id] || []
     const hadir = list.filter(a => a.status === 'hadir').length
     const izin = list.filter(a => a.status === 'izin').length
@@ -99,7 +129,6 @@ async function loadData() {
     }
   })
 
-  loading.value = false
 }
 
 function exportExcel() {
@@ -115,14 +144,14 @@ function exportExcel() {
       Nama: a.nama,
       NIM: a.nim,
       Status: a.status,
-      Waktu: new Date(a.waktu).toLocaleString('id-ID')
+      Waktu: a.waktu ? new Date(a.waktu) : '-'
     }))
   })
 
-  const ws = XLSX.utils.json_to_sheet(rows)
+  const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true, dateNF: 'yyyy-mm-dd hh:mm:ss' })
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Laporan Absensi')
-  XLSX.writeFile(wb, `Laporan_Absensi_${dateStart.value}_${dateEnd.value}.xlsx`)
+  XLSX.writeFile(wb, `Laporan_Absensi_${appliedRange.value.from}_${appliedRange.value.until}.xlsx`)
   appStore.showToast('Excel diunduh')
 }
 
@@ -131,12 +160,12 @@ function exportPdf() {
   doc.setFontSize(14)
   doc.text('Laporan Absensi Liqa', 14, 20)
   doc.setFontSize(10)
-  doc.text(`Periode: ${dateStart.value} s/d ${dateEnd.value}`, 14, 28)
+  doc.text(`Periode: ${appliedRange.value.from} s/d ${appliedRange.value.until}`, 14, 28)
 
   const rows = filteredData.value.flatMap(s =>
     s.anggota.length === 0
       ? [[s.tanggal, s.nama_kelompok, s.judul_materi, s.murabbi, '-', '-', '-', '-']]
-      : s.anggota.map(a => [s.tanggal, s.nama_kelompok, s.judul_materi, s.murabbi, a.nama, a.nim, a.status, new Date(a.waktu).toLocaleString('id-ID')])
+      : s.anggota.map(a => [s.tanggal, s.nama_kelompok, s.judul_materi, s.murabbi, a.nama, a.nim, a.status, a.waktu ? new Date(a.waktu).toLocaleString('id-ID') : '-'])
   )
 
   autoTable(doc, {
@@ -147,7 +176,7 @@ function exportPdf() {
     headStyles: { fillColor: [4, 120, 87], textColor: 255 }
   })
 
-  doc.save(`Laporan_Absensi_${dateStart.value}_${dateEnd.value}.pdf`)
+  doc.save(`Laporan_Absensi_${appliedRange.value.from}_${appliedRange.value.until}.pdf`)
   appStore.showToast('PDF diunduh')
 }
 
@@ -226,7 +255,7 @@ onMounted(loadData)
     </div>
 
     <!-- Export -->
-    <div v-if="filteredData.length > 0" class="flex gap-3 mb-4">
+    <div v-if="!loading && !loadError && filteredData.length > 0" class="flex gap-3 mb-4">
       <button @click="exportExcel"
         class="px-4 py-2 bg-emerald-700 text-white rounded-lg text-sm font-medium hover:bg-emerald-800 flex items-center gap-2">
         Export Excel
@@ -239,6 +268,11 @@ onMounted(loadData)
 
     <!-- Table -->
     <div v-if="loading" class="text-center py-8 text-gray-500">Memuat...</div>
+
+    <div v-else-if="loadError" class="text-center py-8 text-red-700">
+      {{ loadError }}
+      <button type="button" class="underline" @click="loadData">Coba lagi</button>
+    </div>
 
     <div v-else-if="filteredData.length === 0" class="text-center py-12 text-gray-500">
       Tidak ada data untuk periode ini.

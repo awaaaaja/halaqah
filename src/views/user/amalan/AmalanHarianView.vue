@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { useAppStore } from '@/stores/appStore'
 import { useAmalan } from '@/composables/useAmalan'
@@ -17,7 +17,7 @@ function parseTanggalQuery(q) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(q)
   if (!m) return null
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  return isNaN(d.getTime()) ? null : d
+  return d.getFullYear() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1 && d.getDate() === Number(m[3]) ? d : null
 }
 
 const qDate = parseTanggalQuery(route.query.tanggal)
@@ -25,6 +25,7 @@ const currentDate = ref(qDate || new Date(today.getFullYear(), today.getMonth(),
 const logData = ref(null)
 const saving = ref(false)
 const hasChanges = ref(false)
+const loadFailed = ref(false)
 const shalatOptions = ['tepat_waktu', 'terlambat', 'qadha', 'belum']
 const rawatibList = ['subuh', 'dzuhur', 'ashar', 'maghrib', 'isya']
 
@@ -65,7 +66,7 @@ const alasanOptions = ['Haid', 'Sakit', 'Bepergian', ' lainnya']
 
 const quranInput = ref({ surah: '', ayat_awal: '', ayat_akhir: '' })
 
-const score = computed(() => hitungSkorHarian(logData.value))
+const score = computed(() => hitungSkorHarian(hasChanges.value ? form.value : logData.value))
 
 function resetForm() {
   form.value = {
@@ -116,72 +117,104 @@ function populateForm(log) {
   }
 }
 
+async function changeDate(date) {
+  if (loading.value || !await flushDraft()) return
+  currentDate.value = date
+}
+
 function nextDay() {
   const d = new Date(currentDate.value)
   d.setDate(d.getDate() + 1)
-  currentDate.value = d
+  return changeDate(d)
 }
 
 function prevDay() {
   const d = new Date(currentDate.value)
   d.setDate(d.getDate() - 1)
-  currentDate.value = d
+  return changeDate(d)
 }
 
 function goToday() {
-  currentDate.value = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  return changeDate(new Date(today.getFullYear(), today.getMonth(), today.getDate()))
 }
 
 let debounceTimer = null
-let saveSeq = 0
+let editRevision = 0
+let loadRevision = 0
+let savingTask = null
+let draftOwner = null
 function debouncedSave() {
+  if (!isEditable.value || loading.value || !authStore.user?.id) return
+  draftOwner = authStore.user.id
+  editRevision++
   hasChanges.value = true
-  if (debounceTimer) clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(doSave, 800)
+  clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(flushDraft, 800)
 }
 
-async function doSave() {
-  if (!authStore.user?.id) return
-  if (!hasChanges.value) return
+function doSave() {
+  if (savingTask) return savingTask
+  if (!hasChanges.value) return Promise.resolve(true)
+  if (!draftOwner || draftOwner !== authStore.user?.id || !isEditable.value) return Promise.resolve(false)
+  const userId = draftOwner
+  const revision = editRevision
+  const date = tanggalStr.value
+  const previous = logData.value
+  const payload = JSON.parse(JSON.stringify(form.value))
+  if (!payload.shalat_dhuha) payload.jumlah_rakaat = null
   saving.value = true
-  const seq = ++saveSeq
-  const tgl = tanggalStr.value
-  try {
-    const payload = {
-      shalat_subuh: form.value.shalat_subuh,
-      shalat_dzuhur: form.value.shalat_dzuhur,
-      shalat_ashar: form.value.shalat_ashar,
-      shalat_maghrib: form.value.shalat_maghrib,
-      shalat_isya: form.value.shalat_isya,
-      shalat_dhuha: form.value.shalat_dhuha,
-      jumlah_rakaat: form.value.shalat_dhuha ? form.value.jumlah_rakaat : null,
-      rawatib_qobliyah: form.value.rawatib_qobliyah,
-      rawatib_badiyah: form.value.rawatib_badiyah,
-      catatan_harian: form.value.catatan_harian,
-      tahajjud: form.value.tahajjud,
-      bacaan_quran: form.value.bacaan_quran,
-      berhalangan: form.value.berhalangan,
-      alasan_berhalangan: form.value.alasan_berhalangan
-    }
-    const result = await upsertLog(authStore.user.id, tgl, payload)
-    if (seq !== saveSeq) return
-    logData.value = result
-    hasChanges.value = false
-    appStore.showToast('Amalan tersimpan')
-  } catch (e) {
-    if (seq !== saveSeq) return
-    appStore.showToast(e.message || 'Gagal menyimpan', 'error')
-  } finally {
-    if (seq === saveSeq) saving.value = false
+  savingTask = upsertLog(userId, date, payload, previous)
+    .then(result => {
+      if (userId !== authStore.user?.id || date !== tanggalStr.value) return false
+      logData.value = result
+      if (revision === editRevision) {
+        hasChanges.value = false
+        appStore.showToast('Amalan tersimpan')
+      }
+      return true
+    })
+    .catch(error => {
+      appStore.showToast(error.message || 'Gagal menyimpan', 'error')
+      return false
+    })
+    .finally(() => {
+      savingTask = null
+      saving.value = false
+    })
+  return savingTask
+}
+
+async function flushDraft() {
+  clearTimeout(debounceTimer)
+  while (hasChanges.value) {
+    if (!await doSave()) return false
   }
+  return true
+}
+
+async function discardDraft() {
+  if (!window.confirm('Buang perubahan yang belum tersimpan dan muat versi server?')) return
+  clearTimeout(debounceTimer)
+  hasChanges.value = false
+  await loadData()
 }
 
 async function loadData() {
-  if (!authStore.user?.id) return
-  const log = await getLog(authStore.user.id, tanggalStr.value)
-  logData.value = log
-  populateForm(log)
-  hasChanges.value = false
+  const userId = authStore.user?.id
+  if (!userId) return
+  const revision = ++loadRevision
+  loadFailed.value = false
+  try {
+    const log = await getLog(userId, tanggalStr.value)
+    if (revision !== loadRevision || userId !== authStore.user?.id) return
+    logData.value = log
+    populateForm(log)
+    hasChanges.value = false
+  } catch (error) {
+    if (revision !== loadRevision || userId !== authStore.user?.id) return
+    loadFailed.value = true
+    appStore.showToast(error.message || 'Amalan belum dapat dimuat', 'error')
+  }
 }
 
 function toggleRawatib(type, waktu) {
@@ -219,18 +252,19 @@ const isFutureDate = computed(() => {
   return currentDate.value > now
 })
 
-const isEditable = computed(() => !isFutureDate.value)
+const isEditable = computed(() => !isFutureDate.value && !loadFailed.value)
 
-watch(currentDate, () => {
-  saveSeq++
-  if (debounceTimer) clearTimeout(debounceTimer)
-  loadData()
+watch(currentDate, loadData)
+
+onBeforeRouteLeave(async () => {
+  if (authStore.user?.id !== draftOwner || await flushDraft()) return true
+  return window.confirm('Amalan belum tersimpan. Tinggalkan halaman dan buang perubahan?')
 })
 
 watch(() => route.query.tanggal, (q) => {
   const d = parseTanggalQuery(q)
   if (d && d.getTime() !== currentDate.value.getTime()) {
-    currentDate.value = d
+    changeDate(d)
   }
 })
 
@@ -239,7 +273,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  if (debounceTimer) clearTimeout(debounceTimer)
+  ++loadRevision
+  clearTimeout(debounceTimer)
 })
 </script>
 
@@ -276,8 +311,12 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <div v-if="loadFailed" class="mb-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+      Amalan belum dapat dimuat.
+      <button type="button" class="font-semibold underline" @click="loadData">Coba lagi</button>
+    </div>
     <!-- Score Card -->
-    <div v-if="!loading" class="bg-gradient-to-r from-emerald-700 to-emerald-600 rounded-xl p-4 mb-4 text-white shadow-sm">
+    <div v-if="!loading && !loadFailed" class="bg-gradient-to-r from-emerald-700 to-emerald-600 rounded-xl p-4 mb-4 text-white shadow-sm">
       <div class="flex items-center justify-between">
         <div>
           <p class="text-emerald-100 text-xs font-medium uppercase tracking-wider">Skor Amalan</p>
@@ -305,7 +344,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Form -->
-    <div v-else class="space-y-4 pb-6">
+    <div v-else-if="!loadFailed" class="space-y-4 pb-6">
       <!-- Berhalangan Toggle -->
       <div class="bg-white rounded-xl border shadow-sm p-4"
         :class="form.berhalangan ? 'border-amber-200 bg-amber-50' : 'border-gray-100'">
@@ -529,6 +568,10 @@ onUnmounted(() => {
           <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
         </svg>
         Menyimpan...
+      </div>
+      <div v-else-if="hasChanges" class="flex justify-center gap-3 py-2 text-sm text-emerald-700">
+        <button type="button" class="underline" @click="flushDraft">Coba simpan lagi</button>
+        <button type="button" class="underline" @click="discardDraft">Muat versi server</button>
       </div>
     </div>
   </div>

@@ -32,12 +32,12 @@ async function handleSave() {
   saving.value = true
   try {
     const updates = { nama: profile.value.nama, no_hp: profile.value.no_hp }
-    if (!isSuperAdmin.value && profile.value.email !== authStore.profile?.email) {
+    const changingEmail = !isSuperAdmin.value && profile.value.email !== authStore.profile?.email
+    if (changingEmail) {
       await authStore.updateEmail(profile.value.email)
-      updates.email = profile.value.email
     }
     await authStore.updateProfile(updates)
-    appStore.showToast('Profil diperbarui')
+    appStore.showToast(changingEmail ? 'Profil diperbarui. Periksa email untuk konfirmasi perubahan.' : 'Profil diperbarui')
   } catch (e) {
     appStore.showToast(e.message, 'error')
   } finally {

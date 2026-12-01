@@ -16,11 +16,7 @@ export function useAmalan() {
         .eq('user_id', userId)
         .eq('tanggal', tanggal)
         .maybeSingle()
-      if (error) {
-        console.error('[useAmalan] getLog:', error.message)
-        logHarian.value = null
-        return null
-      }
+      if (error) throw error
       logHarian.value = data || null
       return data
     } finally {
@@ -28,7 +24,7 @@ export function useAmalan() {
     }
   }
 
-  async function upsertLog(userId, tanggal, payload) {
+  async function upsertLog(userId, tanggal, payload, previous) {
     const record = {
       user_id: userId,
       tanggal,
@@ -47,20 +43,25 @@ export function useAmalan() {
       berhalangan: payload.berhalangan || false,
       alasan_berhalangan: payload.alasan_berhalangan || ''
     }
-    const { data, error } = await supabase
-      .from('daily_worship_logs')
-      .upsert(record, { onConflict: 'user_id, tanggal' })
-      .select()
-      .single()
-    if (error) throw error
+    const table = supabase.from('daily_worship_logs')
+    const query = previous
+      ? table.update(record).eq('id', previous.id).eq('user_id', userId).eq('tanggal', tanggal)
+      : table.insert(record)
+    const guarded = previous
+      ? (previous.updated_at === null ? query.is('updated_at', null) : query.eq('updated_at', previous.updated_at))
+      : query
+    const { data, error } = await guarded.select().maybeSingle()
+    if (error && error.code !== '23505') throw error
+    if (!data) throw new Error('Amalan tanggal ini berubah. Muat data terbaru sebelum mengubahnya lagi.')
     logHarian.value = data
     return data
   }
 
   async function getBulanan(userId, tahun, bulan) {
     const start = `${tahun}-${String(bulan).padStart(2, '0')}-01`
-    const endDate = new Date(tahun, bulan, 0)
-    const end = endDate.toISOString().split('T')[0]
+    const nextYear = bulan === 12 ? tahun + 1 : tahun
+    const nextMonth = bulan === 12 ? 1 : bulan + 1
+    const upper = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`
     loading.value = true
     try {
       const { data, error } = await supabase
@@ -68,7 +69,7 @@ export function useAmalan() {
         .select('*')
         .eq('user_id', userId)
         .gte('tanggal', start)
-        .lte('tanggal', end)
+        .lt('tanggal', upper)
         .order('tanggal', { ascending: true })
       if (error) {
         console.error('[useAmalan] getBulanan:', error.message)

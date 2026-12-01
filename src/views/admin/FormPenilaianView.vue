@@ -25,11 +25,12 @@ const form = ref({
   sikap_kedisiplinan: 75,
   keaktifan: 75,
   roadmap: 75,
-  posttest: 75,
+  posttest: 0,
   catatan_mentor: ''
 })
 
 const posttestScore = ref(0)
+const posttestEdited = ref(false)
 const kehadiran = ref(0)
 const amalanYaumi = ref(0)
 const totalNilai = ref(0)
@@ -65,6 +66,7 @@ onMounted(async () => {
 })
 
 async function loadExisting() {
+  posttestEdited.value = false
   if (!selectedUserId.value || !asaActive.value) return
   const data = await getPenilaianFull(selectedUserId.value, asaActive.value.periode)
   if (data) {
@@ -83,8 +85,8 @@ async function loadExisting() {
     gradeResult.value = getGrade(data.total_nilai || 0)
   } else {
     isEditing.value = false
-    form.value = { sikap_kedisiplinan: 75, keaktifan: 75, roadmap: 75, posttest: 75, catatan_mentor: '' }
-    posttestScore.value = 75
+    form.value = { sikap_kedisiplinan: 75, keaktifan: 75, roadmap: 75, posttest: 0, catatan_mentor: '' }
+    posttestScore.value = 0
     kehadiran.value = 0
     amalanYaumi.value = 0
     totalNilai.value = 0
@@ -108,7 +110,7 @@ async function handleCalculateAndSave() {
       sikap_kedisiplinan: form.value.sikap_kedisiplinan,
       keaktifan: form.value.keaktifan,
       roadmap: form.value.roadmap,
-      posttest: form.value.posttest,
+      posttest: posttestEdited.value ? form.value.posttest : undefined,
       catatan_mentor: form.value.catatan_mentor
     })
   const data = await getPenilaianFull(selectedUserId.value, asaActive.value.periode)
@@ -119,6 +121,7 @@ async function handleCalculateAndSave() {
       gradeResult.value = getGrade(data.total_nilai || 0)
     }
     isEditing.value = true
+    posttestEdited.value = false
     appStore.showToast('Penilaian tersimpan')
   } catch (e) {
     appStore.showToast(e.message, 'error')
@@ -132,7 +135,7 @@ async function handleBulkApply() {
     appStore.showToast('Tidak ada periode ASA aktif', 'error')
     return
   }
-  if (!confirm('Terapkan skor ini ke SEMUA ' + users.value.length + ' anggota?')) return
+  if (!confirm('Terapkan sikap, keaktifan, roadmap, dan catatan ke ' + users.value.length + ' anggota? Nilai Posttest tetap.')) return
 
   calculating.value = true
   let success = 0
@@ -145,7 +148,6 @@ async function handleBulkApply() {
           sikap_kedisiplinan: form.value.sikap_kedisiplinan,
           keaktifan: form.value.keaktifan,
           roadmap: form.value.roadmap,
-          posttest: form.value.posttest,
           catatan_mentor: form.value.catatan_mentor
         })
         success++
@@ -293,7 +295,7 @@ function gradeColor(grade) {
                 <label class="text-sm font-medium text-gray-600">Posttest</label>
                 <span class="text-sm font-bold text-emerald-600">{{ form.posttest }}</span>
               </div>
-              <input type="range" v-model.number="form.posttest" min="0" max="100"
+              <input type="range" v-model.number="form.posttest" @input="posttestEdited = true" min="0" max="100"
                 class="w-full h-2 bg-gray-200 rounded-full appearance-none cursor-pointer accent-emerald-600" />
               <p class="text-[10px] text-gray-400 mt-1">Nilai ini berasal dari data Post-Test ASA yang sudah di-seed ke sistem</p>
             </div>

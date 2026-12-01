@@ -36,7 +36,7 @@ export function usePenilaian() {
   async function createAsaSettings(payload) {
     const { data, error } = await supabase
       .from('asa_settings')
-      .insert(payload)
+      .insert({ ...payload, is_active: false })
       .select()
       .single()
     if (error) throw error
@@ -55,18 +55,8 @@ export function usePenilaian() {
   }
 
   async function setActiveAsaSettings(id) {
-    await supabase
-      .from('asa_settings')
-      .update({ is_active: false })
-      .neq('id', id)
-    const { data, error } = await supabase
-      .from('asa_settings')
-      .update({ is_active: true })
-      .eq('id', id)
-      .select()
-      .single()
+    const { error } = await supabase.rpc('set_active_asa_period', { p_id: id })
     if (error) throw error
-    return data
   }
 
   async function deleteAsaSettings(id) {
@@ -80,7 +70,7 @@ export function usePenilaian() {
   // ponytail: user view — only safe columns (kehadiran + amalan_yaumi)
   async function getPenilaian(userId, periode) {
     const { data, error } = await supabase
-      .from('penilaian_asa')
+      .from('penilaian_user_view')
       .select('user_id, periode, kehadiran, amalan_yaumi')
       .eq('user_id', userId)
       .eq('periode', periode)
@@ -128,25 +118,6 @@ export function usePenilaian() {
     }
   }
 
-  async function upsertPenilaian(payload) {
-    const { data, error } = await supabase
-      .from('penilaian_asa')
-      .upsert({
-        user_id: payload.user_id,
-        periode: payload.periode,
-        sikap_kedisiplinan: payload.sikap_kedisiplinan || 0,
-        keaktifan: payload.keaktifan || 0,
-        roadmap: payload.roadmap || 0,
-        posttest: payload.posttest || 0,
-        catatan_mentor: payload.catatan_mentor || '',
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id,periode' })
-      .select()
-      .single()
-    if (error) throw error
-    return data
-  }
-
   async function calculateAuto(userId, periode, manualFields = {}) {
     const { error } = await supabase
       .rpc('calculate_penilaian', {
@@ -167,6 +138,6 @@ export function usePenilaian() {
     loading, asaSettings, penilaian, penilaianList,
     getAsaSettings, getAsaActive, createAsaSettings, updateAsaSettings,
     setActiveAsaSettings, deleteAsaSettings,
-    getPenilaian, getPenilaianFull, getPenilaianBatch, upsertPenilaian, calculateAuto
+    getPenilaian, getPenilaianFull, getPenilaianBatch, calculateAuto
   }
 }

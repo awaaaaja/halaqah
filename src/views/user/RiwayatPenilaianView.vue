@@ -88,7 +88,7 @@ async function handlePeriodeChange() {
                 <p class="font-medium text-gray-800">Kehadiran</p>
                 <p class="text-xs text-gray-400">Persentase kehadiran sesi</p>
               </div>
-              <p class="text-xl font-bold text-gray-800">{{ penilaianData.kehadiran || 0 }}%</p>
+              <p class="text-xl font-bold text-gray-800">{{ penilaianData.kehadiran == null ? 'Belum dinilai' : penilaianData.kehadiran + '%' }}</p>
             </div>
             <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
               <div
@@ -105,7 +105,7 @@ async function handlePeriodeChange() {
                 <p class="font-medium text-gray-800">Amal Yaumi</p>
                 <p class="text-xs text-gray-400">Skor ibadah harian</p>
               </div>
-              <p class="text-xl font-bold text-gray-800">{{ penilaianData.amalan_yaumi || 0 }}%</p>
+              <p class="text-xl font-bold text-gray-800">{{ penilaianData.amalan_yaumi == null ? 'Belum dinilai' : penilaianData.amalan_yaumi + '%' }}</p>
             </div>
             <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
               <div

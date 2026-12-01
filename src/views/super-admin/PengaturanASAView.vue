@@ -68,7 +68,7 @@ async function handleSave() {
   }
   saving.value = true
   try {
-    const periode = `ASA-${form.value.tahun}`
+    const periode = editing.value?.periode || `ASA-${form.value.tahun}`
     const payload = {
       periode,
       nama_acara: form.value.nama_acara,
