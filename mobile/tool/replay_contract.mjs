@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { replayAsa } from './replay_asa.mjs';
 
 if (!process.argv[2]) throw new Error('Provide the path to a temporary @electric-sql/pglite package.');
 const root = process.argv[2];
@@ -29,7 +30,20 @@ try {
 
   const files = (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort();
   for (const file of files) {
+    const legacyAsa = file === '20261201090000_harden_asa_and_worship.sql';
+    if (legacyAsa) {
+      await db.exec(`INSERT INTO asa_settings (periode,tahun,tanggal,is_active) VALUES
+        ('ASA-LEGACY-A',2025,ARRAY['2025-06-01'::date],true),
+        ('ASA-LEGACY-B',2025,ARRAY['2025-06-02'::date],true),
+        ('ASA-LEGACY-EMPTY',2025,'{}',true)`);
+    }
     await db.exec(await readFile(new URL(file, migrations), 'utf8'));
+    if (legacyAsa) {
+      const { rows: [legacy] } = await db.query(`SELECT count(*)::int AS retained,
+        count(*) FILTER (WHERE is_active)::int AS active FROM asa_settings WHERE periode LIKE 'ASA-LEGACY-%'`);
+      assert.deepEqual(legacy, { retained: 3, active: 0 });
+      console.log('Legacy ASA settings retained, with conflicting and invalid activations cleared.');
+    }
     console.log('Applied', file);
   }
 
@@ -76,6 +90,12 @@ try {
   );
   assert.equal(nimLookup.email, 'uji-a@example.invalid');
   await db.exec('reset role');
+  await db.exec("select set_config('request.jwt.claim.sub','',false)");
+  await db.query('update auth.users set email=$1 where id=$2', ['confirmed@example.invalid', owner]);
+  assert.equal((await db.query('select email from profiles where id=$1', [owner])).rows[0].email, 'confirmed@example.invalid');
+  await db.exec('set role anon');
+  assert.equal((await db.query("select get_email_by_nim('UJI-A') as email")).rows[0].email, 'confirmed@example.invalid');
+  await db.exec('reset role');
 
   await db.exec('set role authenticated');
   await db.query("select set_config('request.jwt.claim.sub',$1,false)", [operator]);
@@ -103,6 +123,7 @@ try {
   await db.query(checkIn, [session.id, owner, mentor]);
   await assert.rejects(db.query(checkIn, [session.id, owner, mentor]), { code: '23505' });
   await db.query("update sessions set is_open=false, ditutup_at=now() where id=$1", [session.id]);
+  await assert.rejects(db.query(checkIn, [session.id, pending, mentor]), { code: '42501' });
   await db.exec('reset role');
 
   await db.exec('set role authenticated');
@@ -111,13 +132,37 @@ try {
     "select count(*)::int as total from attendances a join sessions s on s.id=a.session_id where a.user_id=auth.uid()",
   );
   assert.equal((await countHistory()).rows[0].total, 1);
+  await assert.rejects(db.query("update profiles set role='super_admin' where id=$1", [owner]), { code: '42501' });
+  await assert.rejects(db.query("update profiles set email='unconfirmed@example.invalid' where id=$1", [owner]), { code: '42501' });
   await db.exec('reset role');
+  await db.exec("select set_config('request.jwt.claim.sub','',false)");
   await db.exec("update profiles set group_id=null where id='10000000-0000-4000-8000-000000000001'");
   await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [owner]);
   const totalAfterMove = (await countHistory()).rows[0].total;
-  assert.equal(totalAfterMove, 0);
+  assert.equal(totalAfterMove, 1);
   await db.exec('reset role');
+  await db.exec("select set_config('request.jwt.claim.sub','',false)");
   console.log('Fixture attendance verified unique open session, unique check-in, and history visibility before/after a group change.');
+  await replayAsa(db, { owner, mentor, operator, group });
+
+  await db.exec('set role authenticated');
+  await db.query("select set_config('request.jwt.claim.sub',$1,false)", [operator]);
+  await assert.rejects(db.query(
+    "select save_group_with_mentor(null,'Fixture gagal',null,null,$1)", [mentor],
+  ), { code: '22023' });
+  assert.equal((await db.query("select id from groups where nama_kelompok='Fixture gagal'")).rows.length, 0);
+  const { rows: [{ id: temporaryGroup }] } = await db.query(
+    "select save_group_with_mentor(null,'Fixture atomik',null,null,null) as id",
+  );
+  await assert.rejects(db.query('select set_group_mentor($1,$2,null)', [temporaryGroup, mentor]), { code: '40001' });
+  await assert.rejects(db.query('select delete_group_safely($1,true)', [group]), { code: '23503' });
+  assert.equal((await db.query('select group_id from profiles where id=$1', [mentor])).rows[0].group_id, group);
+  await db.query('select delete_group_safely($1,false)', [temporaryGroup]);
+  assert.equal((await db.query('select id from groups where id=$1', [temporaryGroup])).rows.length, 0);
+  await db.exec('reset role');
+  await db.exec("select set_config('request.jwt.claim.sub','',false)");
+  console.log('Group contract verified: rollback on invalid mentor, stale assignments, and history-safe group deletion.');
   const queries = {
     version: 'show server_version',
     policies: "select tablename, cmd, count(*)::int from pg_policies where schemaname='public' group by tablename,cmd order by tablename,cmd",

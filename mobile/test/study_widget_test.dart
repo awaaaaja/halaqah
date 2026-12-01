@@ -59,8 +59,8 @@ MockClient _mock(
   FutureOr<http.Response> Function(http.Request request) handler,
 ) => MockClient((request) async {
   final response = await handler(request);
-  return http.Response(
-    response.body,
+  return http.Response.bytes(
+    response.bodyBytes,
     response.statusCode,
     request: request,
     headers: response.headers,
@@ -128,18 +128,32 @@ MockClient _routes({
   return rest(request);
 });
 
-Future<SupabaseClient> _signedInClient(MockClient routes) async {
-  final client = SupabaseClient(
-    'https://study-fixture.example.invalid',
-    'fixture-key',
-    authOptions: const AuthClientOptions(autoRefreshToken: false),
-    httpClient: routes,
-  );
-  addTearDown(client.dispose);
-  await client.auth.signInWithPassword(
-    email: 'uji@example.invalid',
-    password: 'fixture-only',
-  );
+Future<SupabaseClient> _fixtureClient(
+  WidgetTester tester,
+  MockClient routes, {
+  bool signedIn = true,
+}) async {
+  // Supabase starts a real JSON isolate even with an in-memory HTTP fixture.
+  // Initialize it outside the widget test's fake clock so disposal can finish.
+  final client = (await tester.runAsync(() async {
+    final fixture = SupabaseClient(
+      'https://study-fixture.example.invalid',
+      'fixture-key',
+      authOptions: const AuthClientOptions(autoRefreshToken: false),
+      realtimeClientOptions: RealtimeClientOptions(
+        transport: (_, _) => throw const SocketException('Offline fixture'),
+      ),
+      httpClient: routes,
+    );
+    addTearDown(fixture.dispose);
+    if (signedIn) {
+      await fixture.auth.signInWithPassword(
+        email: 'uji@example.invalid',
+        password: 'fixture-only',
+      );
+    }
+    return fixture;
+  }))!;
   return client;
 }
 
@@ -217,7 +231,8 @@ void main() {
           .toList();
       final progress = worshipProgress(visible);
 
-      final client = await _signedInClient(
+      final client = await _fixtureClient(
+        tester,
         _routes(
           sub: _memberId,
           rest: (request) {
@@ -255,7 +270,15 @@ void main() {
       );
       expect(find.text(_label(now)), findsOneWidget);
       expect(
-        tester.widget<IconButton>(find.byTooltip('Bulan berikutnya')).onPressed,
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is IconButton &&
+                    widget.tooltip == 'Bulan berikutnya',
+              ),
+            )
+            .onPressed,
         isNull,
       );
 
@@ -284,11 +307,13 @@ void main() {
     testWidgets('editor previews the score and saves the chosen day', (
       tester,
     ) async {
-      final today = dayKey(DateTime.now());
+      final now = DateTime.now();
+      final chosenDate = dayKey(DateTime(now.year, now.month));
       final saved = <Map<String, dynamic>>[];
       Map<String, dynamic>? insertBody;
 
-      final client = await _signedInClient(
+      final client = await _fixtureClient(
+        tester,
         _routes(
           sub: _memberId,
           rest: (request) {
@@ -343,7 +368,7 @@ void main() {
 
       expect(insertBody, isNotNull);
       expect(insertBody!['user_id'], _memberId);
-      expect(insertBody!['tanggal'], today);
+      expect(insertBody!['tanggal'], chosenDate);
       expect(find.text('Skor 0.0/35'), findsNothing);
       expect(find.text('Berhalangan · 24,5/35'), findsOneWidget);
 
@@ -379,7 +404,8 @@ void main() {
       ];
       final noteRequests = <Uri>[];
 
-      final client = await _signedInClient(
+      final client = await _fixtureClient(
+        tester,
         _routes(
           sub: _memberId,
           rest: (request) {
@@ -389,13 +415,11 @@ void main() {
             final params = request.url.queryParameters;
             expect(params['user_id'], 'eq.$_memberId');
             if (params.containsKey('tags')) {
-              final tag = params['tags']!
-                  .replaceFirst('cs.{', '')
-                  .replaceFirst('}', '');
+              expect(params['tags'], 'cs.{"halaqah"}');
               return _json(
                 200,
                 notes
-                    .where((note) => (note['tags'] as List).contains(tag))
+                    .where((note) => (note['tags'] as List).contains('halaqah'))
                     .toList(),
               );
             }
@@ -446,7 +470,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Halaqah Rutin'), findsOneWidget);
       expect(find.text('Kajian Tafsir'), findsNothing);
-      expect(noteRequests.last.queryParameters['tags'], 'cs.{halaqah}');
+      expect(noteRequests.last.queryParameters['tags'], 'cs.{"halaqah"}');
 
       await tester.enterText(find.byType(TextField), '2026-11-20');
       await tester.tap(find.byTooltip('Cari'));
@@ -483,7 +507,8 @@ void main() {
       var deletes = 0;
       var updates = 0;
 
-      final client = await _signedInClient(
+      final client = await _fixtureClient(
+        tester,
         _routes(
           sub: _memberId,
           rest: (request) {
@@ -568,6 +593,7 @@ void main() {
       expect(find.text('Catatan baru'), findsOneWidget);
 
       insertFails = false;
+      await _scrollToHit(tester, save);
       await tester.tap(save);
       await tester.pumpAndSettle();
       expect(find.text('Catatan baru'), findsNothing);
@@ -609,16 +635,14 @@ void main() {
       tester,
     ) async {
       var requests = 0;
-      final client = SupabaseClient(
-        'https://study-fixture.example.invalid',
-        'fixture-key',
-        authOptions: const AuthClientOptions(autoRefreshToken: false),
-        httpClient: _mock((request) async {
+      final client = await _fixtureClient(
+        tester,
+        _mock((request) async {
           requests++;
           return _json(500, {'message': 'unexpected'});
         }),
+        signedIn: false,
       );
-      addTearDown(client.dispose);
 
       await tester.pumpWidget(
         MaterialApp(home: NotesPage(StudyBackend(client), _operator())),
@@ -630,7 +654,8 @@ void main() {
     });
 
     testWidgets('logout blocks the next catatan read', (tester) async {
-      final client = await _signedInClient(
+      final client = await _fixtureClient(
+        tester,
         _routes(
           sub: _memberId,
           rest: (request) {
@@ -668,8 +693,6 @@ void main() {
     testWidgets('RTL text, tafsir, empty audio status and bookmark', (
       tester,
     ) async {
-      final dir = Directory.systemTemp.createTempSync('quran-widget');
-      addTearDown(() => dir.deleteSync(recursive: true));
       final content = QuranContent(
         client: _mock((request) {
           switch ((request.method, request.url.host, request.url.path)) {
@@ -727,11 +750,12 @@ void main() {
               return _json(404, {'message': 'unexpected'});
           }
         }),
-        cache: () async => dir,
+        cache: () async => throw const FileSystemException('Cache unavailable'),
       );
       addTearDown(content.close);
 
-      final client = await _signedInClient(
+      final client = await _fixtureClient(
+        tester,
         _routes(
           sub: _memberId,
           rest: (request) {

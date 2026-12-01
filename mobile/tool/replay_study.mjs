@@ -3,8 +3,7 @@
 // Runs the real Supabase migrations on PGlite, then replays the row-level
 // security decisions the app depends on:
 //   * catatan (notes) are private to their owner — no admin back door;
-//   * amalan (daily_worship_logs) are owner-CRUD with a read-only admin
-//     policy (the documented monitoring gap, A04);
+//   * amalan (daily_worship_logs) are owner-CRUD with scoped staff reads;
 //   * quran bookmarks are owner-only;
 //   * the updated_at trigger is the optimistic "revision" used by the
 //     race-edit guards, so a stale revision matches zero rows.
@@ -40,6 +39,7 @@ async function asUser(id, body) {
     return await body();
   } finally {
     await db.exec('reset role');
+    await db.exec("select set_config('request.jwt.claim.sub','',false)");
   }
 }
 
@@ -86,6 +86,7 @@ try {
     status_akun = 'aktif' where id != $1`, [other]);
   await db.query("update profiles set role = 'admin' where id = $1", [mentor]);
   await db.query("update profiles set role = 'super_admin' where id = $1", [operator]);
+  await db.query("update profiles set status_akun = 'aktif' where id = $1", [other]);
 
   // One row per table for each member, written through RLS as the owner.
   await asUser(owner, async () => {
@@ -165,8 +166,8 @@ try {
     await asUser(admin, async () => {
       assert.equal(
         await count('daily_worship_logs'),
-        2,
-        'A04 gap: the admin SELECT policy exposes every member\'s amalan',
+        admin === mentor ? 1 : 2,
+        'mentors read their current group, operators read across groups',
       );
       await assert.rejects(
         db.query("insert into daily_worship_logs (user_id,tanggal) values ($1,'2026-11-23')", [owner]),

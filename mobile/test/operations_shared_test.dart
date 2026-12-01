@@ -92,7 +92,7 @@ void main() {
           isA<OperationsIssue>().having(
             (error) => error.message,
             'message',
-            contains('dikembalikan'),
+            contains('Penugasan gagal'),
           ),
         ),
       );

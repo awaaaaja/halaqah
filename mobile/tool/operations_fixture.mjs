@@ -81,6 +81,40 @@ createServer(async (req, res) => {
     }
     if (url.pathname === '/auth/v1/logout') return send(204, null);
     if (url.pathname === '/auth/v1/user' && actor) return send(200, session(actor).user);
+    if (url.pathname === '/rest/v1/rpc/get_my_qr_token') {
+      return send(200, actor?.role === 'user' && actor.status_akun === 'aktif' ? 'synthetic-qr-payload' : null);
+    }
+
+    if (url.pathname === '/rest/v1/rpc/set_group_mentor' || url.pathname === '/rest/v1/rpc/delete_group_safely') {
+      if (actor?.role !== 'super_admin' || actor.status_akun !== 'aktif') {
+        return send(403, { code: '42501', message: 'Fixture role denied' });
+      }
+      const input = JSON.parse(await drain(req));
+      const target = groups.find(item => item.id === input.p_group_id);
+      if (!target) return send(409, { code: '40001', message: 'Fixture group changed' });
+      if (url.pathname.endsWith('/delete_group_safely')) {
+        const linked = people.filter(person => person.group_id === target.id);
+        if (sessions.some(event => event.group_id === target.id) || (linked.length && !input.p_detach_members)) {
+          return send(409, { code: '23503', message: 'Fixture group still linked' });
+        }
+        for (const person of linked) person.group_id = null;
+        groups.splice(groups.indexOf(target), 1);
+        return send(200, null);
+      }
+      if ((target.murabbi_id ?? null) !== input.p_expected_mentor) {
+        return send(409, { code: '40001', message: 'Fixture group changed' });
+      }
+      const next = people.find(person => person.id === input.p_next_mentor);
+      if (next?.id === blocked.id) return send(409, { code: '23505', message: 'Simulated assignment conflict' });
+      if (next && (next.status_akun !== 'aktif' || next.role !== 'admin' || (next.group_id && next.group_id !== target.id))) {
+        return send(400, { code: '22023', message: 'Invalid fixture assignment' });
+      }
+      const old = people.find(person => person.id === target.murabbi_id);
+      if (old) old.group_id = null;
+      if (next) next.group_id = target.id;
+      target.murabbi_id = next?.id ?? null;
+      return send(200, null);
+    }
 
     const table = url.pathname.split('/').at(-1);
     let rows = { profiles: people, groups, sessions, attendances: [] }[table];

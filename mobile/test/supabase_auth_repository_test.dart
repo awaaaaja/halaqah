@@ -20,8 +20,6 @@ void main() {
     const oldEmail = 'old@example.invalid';
     const newEmail = 'new@example.invalid';
     var canonicalEmail = oldEmail;
-    var profileEmail = oldEmail;
-    var emailWrites = 0;
     var requestReceived = false;
 
     Map<String, dynamic> fixtureUser() => {
@@ -91,15 +89,9 @@ void main() {
                 'nim': 'UJI-A',
                 'role': 'user',
                 'status_akun': 'aktif',
-                'email': profileEmail,
+                'email': oldEmail,
               },
             ]);
-          case ('PATCH', '/rest/v1/profiles'):
-            expect(request.url.queryParameters['id'], 'eq.$id');
-            expect(jsonDecode(request.body), {'email': newEmail});
-            profileEmail = newEmail;
-            emailWrites++;
-            return jsonResponse({'id': id});
           default:
             fail(
               'Unexpected fixture request: ${request.method} ${request.url.path}',
@@ -115,11 +107,9 @@ void main() {
     await repository.requestEmailChange(newEmail);
     expect(requestReceived, isTrue);
     expect((await repository.profile(id))?.email, oldEmail);
-    expect(emailWrites, 0);
 
     canonicalEmail = newEmail;
     await repository.refreshSession();
     expect((await repository.profile(id))?.email, newEmail);
-    expect(emailWrites, 1);
   });
 }

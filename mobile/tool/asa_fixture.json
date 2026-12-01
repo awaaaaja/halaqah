@@ -1,0 +1,65 @@
+{
+  "sessions": [
+    {
+      "key": "same-day-present",
+      "date": "2026-06-16",
+      "present": true
+    },
+    {
+      "key": "same-day-missing",
+      "date": "2026-06-16",
+      "present": false
+    }
+  ],
+  "days": [
+    "2026-06-16",
+    "2026-06-17"
+  ],
+  "fullLog": {
+    "shalat_subuh": "tepat_waktu",
+    "shalat_dzuhur": "tepat_waktu",
+    "shalat_ashar": "tepat_waktu",
+    "shalat_maghrib": "tepat_waktu",
+    "shalat_isya": "tepat_waktu",
+    "shalat_dhuha": true,
+    "jumlah_rakaat": 2,
+    "tahajjud": "tepat_waktu",
+    "bacaan_quran": {
+      "surah": 1,
+      "ayat_awal": 1,
+      "ayat_akhir": 7
+    }
+  },
+  "expected": {
+    "attendance": 50,
+    "worship": 85,
+    "posttest": 81,
+    "afterMove": 0
+  },
+  "grades": [
+    [
+      69.99,
+      "D"
+    ],
+    [
+      70,
+      "C"
+    ],
+    [
+      79.99,
+      "C"
+    ],
+    [
+      80,
+      "B"
+    ],
+    [
+      89.99,
+      "B"
+    ],
+    [
+      90,
+      "A"
+    ]
+  ]
+}
