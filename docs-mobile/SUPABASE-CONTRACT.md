@@ -1,5 +1,7 @@
 # Kontrak Supabase untuk web dan Flutter
 
+Migrasi `20261201090000`–`20261201093000` memperbarui kontrak ASA, monitoring amalan, profil, absensi, administrasi grup, dan sinkronisasi email. Web dan Flutter membaca skor otomatis peserta dari `penilaian_user_view`. Staf membaca tabel ASA dalam cakupan RLS. Signature kalkulasi 2 argumen dan 7 argumen tetap tersedia. Argumen rubrik kosong mempertahankan nilai lama. Operator memakai RPC untuk aktivasi periode dan mutasi grup atomik. [Kontrak baru dan urutan staging](STAGING-HANDOFF.md).
+
 Kontrak berikut direkonstruksi dari file migrasi dan pemanggil di commit `4823d8b`. Bandingkan catalog dan konfigurasi staging dengan baseline sebelum mengaktifkan integrasi. Tabel, RPC dan response harus diuji memakai sesi sintetis. Nama perbaikan yang disebut di bawah adalah tujuan kontrak untuk sprint, sesuai [temuan audit](SYSTEM-AUDIT.md#temuan-dan-dampak-ke-migrasi).
 
 ## 1. Skema dan relasi
@@ -107,4 +109,4 @@ Migrasi mendefinisikan beberapa fungsi `SECURITY DEFINER` tanpa revoke/grant EXE
 | A07, A08, A09 | Dua sesi pada satu hari, beda grup dan pindah grup, log 35 dan 24,5, periode kosong/ganda/berubah, akhir bulan WIB. Uji skor tersimpan sama bagi klien yang berhak dan status tanpa data terpisah. |
 | A10, A12 | Lebih dari satu halaman hasil, export dengan dan tanpa attendance, log amalan dua tanggal dengan save tertunda, sesi Realtime putus-sambung, serta read web↔mobile pada fixture sama. |
 
-Siapkan DB lokal/staging kosong dengan replay migrasi dan seed sintetis yang ditulis khusus. Rekam fingerprint versi migrasi, function signature, grants, policy, publication dan hasil uji per role tanpa isi row aktual. Perubahan backend yang dibutuhkan mobile dilakukan kompatibel dengan jalur web, melalui migrasi maju yang diuji. Lakukan matriks kontrak pada web dan mobile sebelum mengalihkan cohort. Referensi [PostgreSQL RLS](https://www.postgresql.org/docs/17/ddl-rowsecurity.html), [CREATE VIEW](https://www.postgresql.org/docs/current/sql-createview.html) dan [Supabase Dart](https://supabase.com/docs/reference/dart/introduction).
+Siapkan DB lokal/staging kosong dengan replay migrasi dan seed sintetis yang ditulis khusus. Rekam fingerprint versi migrasi, function signature, grants, policy, publication dan hasil uji per role tanpa isi row aktual. Perubahan backend yang dibutuhkan mobile dilakukan lewat migrasi maju yang diuji. Lakukan matriks kontrak pada web dan mobile sebelum mengalihkan cohort. Referensi [PostgreSQL RLS](https://www.postgresql.org/docs/17/ddl-rowsecurity.html), [CREATE VIEW](https://www.postgresql.org/docs/current/sql-createview.html) dan [Supabase Dart](https://supabase.com/docs/reference/dart/introduction).

@@ -26,5 +26,9 @@ dist-ssr
 .vercel
 .env*
 
+# Kredensial dan berkas penilaian lokal (jangan di-commit)
+Kredensial.md
+Hasil-Penilaian-ASA-2026.pdf
+
 # Graphify local artifacts
 graphify-out
