@@ -13,11 +13,15 @@ import 'study.dart';
 bool validSurah(int number) => number >= 1 && number <= 114;
 
 class QuranContent {
-  QuranContent({http.Client? client, Future<Directory> Function()? cache})
-    : _client = client ?? http.Client(),
-      _cache = cache ?? getApplicationCacheDirectory;
+  QuranContent({
+    http.Client? client,
+    Future<Directory> Function()? cache,
+    this.timeout = const Duration(seconds: 7),
+  }) : _client = client ?? http.Client(),
+       _cache = cache ?? getApplicationCacheDirectory;
   final http.Client _client;
   final Future<Directory> Function() _cache;
+  final Duration timeout;
 
   void close() => _client.close();
 
@@ -48,7 +52,7 @@ class QuranContent {
     try {
       final response = await _client
           .get(Uri.https('equran.id', '/api/v2/$resource$suffix'))
-          .timeout(const Duration(seconds: 7));
+          .timeout(timeout);
       if (response.statusCode != 200)
         throw const HttpException('Konten tidak tersedia');
       final body = utf8.decode(response.bodyBytes);
@@ -74,15 +78,18 @@ class QuranContent {
 }
 
 class QuranPage extends StatefulWidget {
-  const QuranPage(this.backend, this.scope, {super.key});
+  const QuranPage(this.backend, this.scope, {super.key, this.content});
   final StudyBackend backend;
   final Profile scope;
+
+  /// Injectable reader so tests can serve fixtures without network access.
+  final QuranContent? content;
   @override
   State<QuranPage> createState() => _QuranPageState();
 }
 
 class _QuranPageState extends State<QuranPage> {
-  final _content = QuranContent();
+  late final _content = widget.content ?? QuranContent();
   late Future<Object> _index = _content.load();
   String _term = '';
   @override
