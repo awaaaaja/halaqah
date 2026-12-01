@@ -86,7 +86,7 @@ Future<Uint8List> encodeReport(
   String display(Object? value) {
     final text = switch (value) {
       DateTime date =>
-        '${dayKey(date)} ${date.toIso8601String().substring(11, 16)}',
+        '${dayKey(date)} ${date.toIso8601String().substring(11, 19)}',
       null => '-',
       _ => value.toString(),
     };

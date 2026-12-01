@@ -126,7 +126,7 @@ Future<AttendanceReport> fetchAttendanceReport(
     if (filter.group != null) request = request.eq('group_id', filter.group!);
     final page = await request
         .order('tanggal', ascending: false)
-        .order('id')
+        .order('id', ascending: true)
         .range(offset, offset + 99);
     if (page.isEmpty) break;
     sessions.addAll(page);
@@ -140,8 +140,8 @@ Future<AttendanceReport> fetchAttendanceReport(
           .inFilter('session_id', ids);
       if (filter.status != null) query = query.eq('status', filter.status!);
       final rows = await query
-          .order('session_id')
-          .order('user_id')
+          .order('session_id', ascending: true)
+          .order('user_id', ascending: true)
           .range(position, position + 249);
       attendance.addAll(rows);
       if (attendance.length > reportLimit || sessions.length > reportLimit) {

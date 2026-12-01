@@ -1,6 +1,8 @@
 # Serah terima Halaqah ke staging
 
-**Status saat ini.** Kode dan pengujian lokal siap. Migrasi telah diterapkan ke Supabase staging `svuncbjrchcqjxelvgpp` dan skenario §4 lulus 83/83; rincian serta tindak lanjut ada di [bukti staging](#bukti-staging--1-desember-2026). APK staging ARM64 tersedia untuk uji login dengan fitur tulis dan akses sensitif dinonaktifkan. Uji perangkat fisik dilakukan oleh pemilik aplikasi. [APK staging ARM64](../mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-profile.apk)
+**Status saat ini.** Migrasi tercatat sudah diterapkan ke Supabase staging `svuncbjrchcqjxelvgpp`. Bukti pada commit `13de727` mencatat 83/83 pemeriksaan Data API lulus. Paritas laporan web dan Flutter sudah diverifikasi dengan fixture staging. Uji perangkat, konfirmasi email, dan distribusi toko masih terbuka. [Bukti staging](#bukti-staging--1-desember-2026) · [Uji lanjutan](#uji-lanjutan-staging)
+
+Kandidat staging **0.1.1 (2003)** memakai ARM64, Android API 24 ke atas, dan tanda tangan internal yang sudah diverifikasi. Absensi, operasional, monitoring amalan, ASA, dan laporan aktif. Pendaftaran dan perubahan email tetap nonaktif. [Unduh APK staging 0.1.1](../mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.1-reports.apk)
 
 ## 1. Pastikan target dan akses
 
@@ -29,7 +31,7 @@ supabase migration list "--remote=$stagingRef"
 supabase db push "--remote=$stagingRef" --dry-run
 ```
 
-Untuk staging yang sudah mengikuti baseline sebelumnya, dry-run menampilkan empat migrasi berikut, atau sisa migrasi dari daftar ini jika sebagian sudah diterapkan. Jika riwayat lokal dan staging berbeda, periksa selisih dan asalnya sebelum menjalankan push.
+Untuk staging yang sudah mengikuti baseline sebelumnya, dry-run menampilkan lima migrasi berikut, atau migrasi yang masih tertunda. Jika semuanya sudah diterapkan, dry-run tidak menjadwalkan migrasi. Jika riwayat lokal dan staging berbeda, periksa selisih dan asalnya sebelum menjalankan push.
 
 | Versi | Hasil yang diperiksa |
 |---|---|
@@ -73,7 +75,7 @@ Uji izin menggunakan respons backend. Query tabel dengan RLS dapat berhasil deng
 
 ## 5. Siapkan APK untuk uji perangkat
 
-APK yang tersedia dipakai untuk smoke login dan navigasi. Verifikasi kontrak backend terlebih dulu dengan web atau Data API staging. Setelah pemeriksaan terkait lulus, aktifkan flag tersebut pada build uji staging untuk menjalankan alurnya di Flutter. Flag dibaca saat build sehingga perubahan memerlukan APK baru.
+APK ARM64 release dipakai untuk uji alur di perangkat dan mengukur ukuran unduhan. Gunakan build profile untuk pengukuran startup, frame, dan operasi kamera. Flag dibaca saat build sehingga perubahan memerlukan APK baru.
 
 | Flag | Aktifkan setelah |
 |---|---|
@@ -88,10 +90,27 @@ APK yang tersedia dipakai untuk smoke login dan navigasi. Verifikasi kontrak bac
 Dari `mobile/`, buat APK dan berikan kepada pemilik aplikasi bersama akun uji dan daftar flag yang aktif.
 
 ```powershell
-flutter build apk --profile --flavor staging --split-per-abi --target-platform android-arm64 --dart-define-from-file=staging.local
+flutter build apk --release --flavor staging --split-per-abi --target-platform android-arm64 --dart-define-from-file=staging.local
 ```
 
-Hasil build berada di `mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-profile.apk`. Pemilik aplikasi menguji kamera, haptik, audio, share sheet, offline dan resume di perangkat. Catat model perangkat, OS, versi APK dan hasil per skenario. [Target pengujian perangkat](MOBILE-PRD.md#target-pengukuran-awal)
+APK baseline 0.1.0 diarsipkan sebagai `mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.0-release.apk`. Pemilik aplikasi menguji kamera, haptik, audio, share sheet, offline dan resume di perangkat. Catat model perangkat, OS, versi APK dan hasil per skenario. [Target pengujian perangkat](MOBILE-PRD.md#target-pengukuran-awal)
+
+APK baseline mengaktifkan absensi, operasional, monitoring amalan dan ASA dengan konfigurasi staging yang sudah diperiksa. Pendaftaran, perubahan email dan laporan nonaktif pada baseline. APK ini memakai `id.halaqah.mobile.staging`, versi `0.1.0`, version code `2001`.
+
+## 6. Verifikasi optimasi lokal
+
+- Pembacaan absensi menggabungkan event Realtime selama satu pembacaan berlangsung. Fixture 30 event menghasilkan satu pembacaan susulan dan tetap menampilkan sesi yang telah ditutup. Daftar membuat widget baris saat dibutuhkan. Preview kamera tetap berjalan saat aplikasi memeriksa QR dan berhenti ketika konfirmasi tampil atau aplikasi masuk latar belakang.
+- Cache konten publik Qur’an dipakai langsung selama 24 jam. Setelah kedaluwarsa, aplikasi mencoba refresh dan tetap dapat membaca cache jika koneksi gagal. Fixture membuka surat kedua kali tanpa request tambahan.
+- Dua font laporan memakai instans statis dari font variabel bawaan pada bobot 400 dan lebar 100. Pemetaan Unicode dan urutan glyph dipertahankan. Ukuran kedua aset turun dari 2.893.772 ke 840.496 byte. Verifikasi ulang menghasilkan PDF 40 halaman dan XLSX 1.000 baris, termasuk nama Latin dan Arab.
+- Build web, analyzer Flutter, 53 tes Flutter, tiga tes integrasi lintas web–Flutter, dan replay 23 migrasi lulus. Hasil ini mengukur perilaku lokal. Latensi startup, frame time dan pemindaian kamera tetap diukur di perangkat.
+
+| APK ARM64 | File APK | Estimasi unduhan |
+|---|---:|---:|
+| Staging profile sebelumnya | 56.944.280 B | 27.649.139 B |
+| Release dari commit `13de727` dengan konfigurasi sintetis dan flag bawaan | 29.641.357 B | 15.295.411 B |
+| Release staging setelah optimasi dengan empat flag uji aktif | **28.571.065 B** | **14.084.612 B** |
+
+Estimasi diukur dengan `apkanalyzer apk download-size`. Ukuran distribusi Play mengikuti App Bundle dan perangkat tujuan. `apksigner verify` lulus, dan model scanner bawaan tetap ada di APK. SHA-256 kandidat `9CBF9CBFCC6A8D980DEA8D1777FC1DA86736F045E4268E39AE1DFC73B7BC6711`. [Panduan pengukuran Flutter](https://docs.flutter.dev/perf/app-size) · [Dokumentasi scanner](https://pub.dev/packages/mobile_scanner/versions/7.5.0)
 
 ## Bukti dan tindak lanjut
 
@@ -120,11 +139,18 @@ Skenario §4 dijalankan lewat Data API memakai publishable key dan sesi setiap p
 | Email | Lulus. Sebelum konfirmasi NIM memakai email lama; setelah konfirmasi profil dan login memakai email baru. Redirect `id.halaqah.mobile.staging://auth-callback` terdaftar, deep link belum diuji di perangkat. |
 | Laporan dan Realtime | Parsial. Publikasi `sessions`, `attendances`, `daily_worship_logs` terverifikasi dan tidak ada tabel publik tanpa RLS. Paritas filter web↔Flutter, isi XLSX/PDF, dan reconnect Realtime belum diuji di staging. |
 
-Flag yang dapat diaktifkan untuk build uji: `ALLOW_ATTENDANCE_WRITES`, `ALLOW_OPERATIONS_WRITES`, `ALLOW_WORSHIP_MONITORING`, `ALLOW_ASA_ACCESS`. `ALLOW_SIGNUP` dan `ALLOW_EMAIL_CHANGE` menunggu uji alur email/deep link. `ALLOW_REPORTS` menunggu paritas laporan.
+Flag yang dapat diaktifkan untuk build uji: `ALLOW_ATTENDANCE_WRITES`, `ALLOW_OPERATIONS_WRITES`, `ALLOW_WORSHIP_MONITORING`, `ALLOW_ASA_ACCESS`, dan `ALLOW_REPORTS`. `ALLOW_SIGNUP` dan `ALLOW_EMAIL_CHANGE` menunggu uji alur email/deep link.
 
 **Temuan dan perbaikan.** Penggantian Murabbi dan hapus grup beranggota gagal `42P01` karena trigger `sync_murabbi_group()` (SECURITY DEFINER) memakai `groups` tanpa skema saat dipanggil dari RPC yang `SET search_path = ''`. Sebelum perbaikan, 4 dari 83 pemeriksaan gagal; setelah migrasi `20261201100000`, seluruh pemeriksaan lulus. Catatan kontrak: jangan memakai `update(...).select()` tanpa daftar kolom pada `profiles`, karena representasi penuh meminta SELECT `qr_token` yang memang dicabut. Klien web dan Flutter memakai `.select('id')`.
 
-Tindak lanjut: paritas laporan web↔Flutter dan reconnect, uji kamera/audio/share sheet di perangkat, alur pendaftaran dan deep link email, lalu aktivasi flag terkait.
+## Uji lanjutan staging
+
+- Browser Chromium menjalankan web lokal terhadap Data API staging. Flutter menjalankan repository, snapshot, dan encoder rilis terhadap proyek staging dan fixture sintetis yang sama. Empat kasus lulus meliputi semua kelompok, satu kelompok, satu status, dan hasil kosong. Masing-masing menghasilkan 3/3, 2/2, 1/1, dan 0/0 sesi/check-in. Ekspor menghasilkan 4, 3, dan 1 baris data dengan satu baris pengganti untuk sesi kosong ketika semua status dipilih. Sel XLSX termasuk waktu bertipe tanggal cocok hingga detik. Isi PDF diperiksa melalui ekstraksi teks. Waktu mengikuti zona lokal klien.
+- Web menerapkan kelompok dan status di server sebelum batas hasil, lalu mengunci hasil sesuai filter saat tombol **Cari** ditekan. Flutter menetapkan urutan ID secara eksplisit. Kedua format menyimpan atau menampilkan waktu sampai detik.
+- Realtime staging lulus untuk `sessions` dengan JWT Super Admin sintetis. Setelah WebSocket ditutup, perubahan selama putus terbaca melalui snapshot PostgREST setelah subscribe ulang, lalu event baru kembali diterima. Uji ini berjalan dengan SDK Supabase JavaScript. Reconnect melalui siklus hidup aplikasi native masih perlu uji perangkat.
+- Auth staging mengizinkan signup dan mewajibkan konfirmasi. Alamat sintetis ditolak dengan `email_address_invalid`. Permintaan signup PKCE ke inbox uji yang ditentukan pemilik ditolak dengan HTTP 429 `over_email_send_rate_limit`. Pengiriman dan pembukaan tautan belum terverifikasi. Ulangi setelah kuota staging tersedia dan mulai signup pada perangkat yang akan membuka tautan agar verifier PKCE tersedia. `ALLOW_SIGNUP` dan `ALLOW_EMAIL_CHANGE` tetap nonaktif. [Supabase Auth SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
+- APK staging 0.1.1 (2003) berukuran **30.864.821 B** dengan estimasi unduhan **15.095.578 B** dari `apkanalyzer`. Tanda tangan APK v2 lulus verifikasi. SHA-256 `38C51D66949C1E938E79ECD48E780B86DC796B55B3578F8AA8D1FD182CB675F7`.
+- Jalankan `node mobile/tool/smoke_staging_report.mjs <supabase-cli> <playwright-core> <flutter> <python>` dari root repo dengan CLI Supabase yang sudah memiliki akses staging dan Python yang memuat `pypdf`. Gunakan `--reports-only` untuk paritas laporan, atau `--realtime-auth-only` dengan path CLI saja untuk memeriksa reconnect dan respons signup. Skrip membatasi target ke ref staging, membuat fixture sekali pakai dan menghapusnya setelah eksekusi.
 
 - **Sudah lulus lokal** — replay 22 migrasi (sebelum migrasi perbaikan staging ditambahkan), 52 tes Flutter, 3 tes integrasi Flutter–web, analyzer dan build web. Smoke Chromium memeriksa skor ASA peserta, penyimpanan draf amalan saat pindah tanggal, serta ekspor sintetis 1.000 baris. [Bukti ekspor dan build lokal](SPRINT-05-08-VERIFICATION.md)
 - **Catat saat staging** — revisi aplikasi/web, Project Ref, versi migrasi, role uji, langkah, respons yang diharapkan, respons aktual, dan referensi APK. Pakai ID skenario sintetis dalam tangkapan layar dan samarkan sesi atau pengenal akun.

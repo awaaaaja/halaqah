@@ -9,7 +9,7 @@ import autoTable from 'jspdf-autotable'
 const appStore = useAppStore()
 
 const groups = ref([])
-const allData = ref([])
+const filteredData = ref([])
 const loading = ref(true)
 const loadError = ref('')
 const appliedRange = ref(null)
@@ -31,23 +31,6 @@ const summary = computed(() => {
   return { totalSesi: d.length, totalHadir, totalIzin, totalAlpa, grand, rate: grand ? Math.round(totalHadir / grand * 100) : 0 }
 })
 
-const filteredData = computed(() => {
-  let d = allData.value
-  if (filterGroup.value) d = d.filter(i => i.group_id === filterGroup.value)
-  if (filterStatus.value) {
-    d = d
-      .filter(i => i.anggota.some(a => a.status === filterStatus.value))
-      .map(i => {
-        const anggota = i.anggota.filter(a => a.status === filterStatus.value)
-        const hadir = anggota.filter(a => a.status === 'hadir').length
-        const izin = anggota.filter(a => a.status === 'izin').length
-        const alpa = anggota.filter(a => a.status === 'alpa').length
-        return { ...i, anggota, hadir, izin, alpa, total: anggota.length }
-      })
-  }
-  return d
-})
-
 async function readReportPages(query) {
   const rows = []
   for (let start = 0; ; start += pageSize) {
@@ -60,7 +43,10 @@ async function readReportPages(query) {
 }
 
 async function loadData() {
-  const range = { from: dateStart.value, until: dateEnd.value }
+  const range = {
+    from: dateStart.value, until: dateEnd.value,
+    group: filterGroup.value, status: filterStatus.value,
+  }
   if (!range.from || !range.until || range.from > range.until) {
     appStore.showToast('Pilih rentang tanggal yang valid', 'warning')
     return
@@ -71,30 +57,44 @@ async function loadData() {
   try {
     const [groupRows, sessions] = await Promise.all([
       readReportPages(() => supabase.from('groups').select('id,nama_kelompok').order('nama_kelompok').order('id')),
-      readReportPages(() => supabase.from('sessions')
-        .select('id,tanggal,judul_materi,is_open,group_id,created_by,groups!inner(nama_kelompok),dibuka_at,ditutup_at,profiles!sessions_created_by_fkey(nama)')
-        .gte('tanggal', range.from).lte('tanggal', range.until)
-        .order('tanggal', { ascending: false }).order('id'))
+      readReportPages(() => {
+        let query = supabase.from('sessions')
+          .select('id,tanggal,judul_materi,groups!inner(nama_kelompok),profiles!sessions_created_by_fkey(nama)')
+          .gte('tanggal', range.from).lte('tanggal', range.until)
+        if (range.group) query = query.eq('group_id', range.group)
+        return query.order('tanggal', { ascending: false }).order('id')
+      }),
     ])
     const attMap = {}
     let attendanceCount = 0
     for (let start = 0; start < sessions.length; start += 100) {
       if (revision !== reportRevision) return
       const ids = sessions.slice(start, start + 100).map(session => session.id)
-      const rows = await readReportPages(() => supabase.from('attendances')
-        .select('session_id,user_id,status,waktu_absen,profiles!attendances_user_id_fkey(nama,nim)')
-        .in('session_id', ids).order('session_id').order('user_id'))
+      const rows = await readReportPages(() => {
+        let query = supabase.from('attendances')
+          .select('session_id,user_id,status,waktu_absen,profiles!attendances_user_id_fkey(nama,nim)')
+          .in('session_id', ids)
+        if (range.status) query = query.eq('status', range.status)
+        return query.order('session_id').order('user_id')
+      })
       attendanceCount += rows.length
       if (attendanceCount > reportLimit) throw new Error('Pilih rentang tanggal yang lebih sempit.')
       for (const row of rows) (attMap[row.session_id] ??= []).push(row)
     }
     if (revision !== reportRevision) return
     groups.value = groupRows
+    const report = summarizeSessions(
+      range.status ? sessions.filter(session => attMap[session.id]?.length) : sessions,
+      attMap,
+    )
+    if (report.reduce((count, session) => count + Math.max(1, session.total), 0) > reportLimit) {
+      throw new Error('Pilih rentang tanggal yang lebih sempit.')
+    }
     appliedRange.value = range
-    allData.value = summarizeSessions(sessions, attMap)
+    filteredData.value = report
   } catch (error) {
     if (revision !== reportRevision) return
-    allData.value = []
+    filteredData.value = []
     appliedRange.value = null
     loadError.value = error.message || 'Laporan belum dapat dimuat.'
   } finally {
@@ -112,12 +112,7 @@ function summarizeSessions(sessions, attMap) {
       id: s.id,
       tanggal: s.tanggal,
       judul_materi: s.judul_materi || '-',
-      group_id: s.group_id,
       nama_kelompok: s.groups?.nama_kelompok || '-',
-      is_open: s.is_open,
-      dibuka_at: s.dibuka_at,
-      ditutup_at: s.ditutup_at,
-      created_by: s.created_by,
       murabbi: s.profiles?.nama || '-',
       hadir, izin, alpa, total: list.length,
       anggota: list.map(a => ({
@@ -131,24 +126,39 @@ function summarizeSessions(sessions, attMap) {
 
 }
 
+function attendanceTime(value) {
+  if (!value) return null
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return null
+  // Preserve the local clock fields when encoding a timezone-free report cell.
+  return new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(),
+    date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()))
+}
+
 function exportExcel() {
   const rows = filteredData.value.flatMap(s => {
     if (s.anggota.length === 0) {
       return [{ Tanggal: s.tanggal, Kelompok: s.nama_kelompok, Materi: s.judul_materi, Murabbi: s.murabbi, Nama: '-', NIM: '-', Status: '-', Waktu: '-' }]
     }
-    return s.anggota.map(a => ({
-      Tanggal: s.tanggal,
-      Kelompok: s.nama_kelompok,
-      Materi: s.judul_materi,
-      Murabbi: s.murabbi,
-      Nama: a.nama,
-      NIM: a.nim,
-      Status: a.status,
-      Waktu: a.waktu ? new Date(a.waktu) : '-'
-    }))
+    return s.anggota.map(a => {
+      const time = attendanceTime(a.waktu)
+      return {
+        Tanggal: s.tanggal,
+        Kelompok: s.nama_kelompok,
+        Materi: s.judul_materi,
+        Murabbi: s.murabbi,
+        Nama: a.nama,
+        NIM: a.nim,
+        Status: a.status,
+        Waktu: time ? (time.getTime() - Date.UTC(1899, 11, 30)) / 86400000 : '-'
+      }
+    })
   })
 
-  const ws = XLSX.utils.json_to_sheet(rows, { cellDates: true, dateNF: 'yyyy-mm-dd hh:mm:ss' })
+  const ws = XLSX.utils.json_to_sheet(rows)
+  for (const [index, row] of rows.entries()) {
+    if (typeof row.Waktu === 'number') ws[`H${index + 2}`].z = 'yyyy-mm-dd hh:mm:ss'
+  }
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Laporan Absensi')
   XLSX.writeFile(wb, `Laporan_Absensi_${appliedRange.value.from}_${appliedRange.value.until}.xlsx`)
@@ -165,7 +175,11 @@ function exportPdf() {
   const rows = filteredData.value.flatMap(s =>
     s.anggota.length === 0
       ? [[s.tanggal, s.nama_kelompok, s.judul_materi, s.murabbi, '-', '-', '-', '-']]
-      : s.anggota.map(a => [s.tanggal, s.nama_kelompok, s.judul_materi, s.murabbi, a.nama, a.nim, a.status, a.waktu ? new Date(a.waktu).toLocaleString('id-ID') : '-'])
+      : s.anggota.map(a => {
+        const time = attendanceTime(a.waktu)
+        return [s.tanggal, s.nama_kelompok, s.judul_materi, s.murabbi, a.nama, a.nim, a.status,
+          time ? time.toISOString().slice(0, 19).replace('T', ' ') : '-']
+      })
   )
 
   autoTable(doc, {

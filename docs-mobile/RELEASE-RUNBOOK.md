@@ -15,6 +15,15 @@
 3. Uji Android internal track dan TestFlight dengan cohort terbatas. Jalankan juga smoke web untuk auth, scan, akun, amalan, nilai dan file. Redaksi pengenal pengguna, token, isi catatan, data amalan pribadi, dan nilai dari bukti serta telemetry.
 4. Uji jalur dukungan dan penghapusan akun, cek tautan privasi, isi catatan versi dan instruksi akun review. Simpan artefak bertanda tangan, versi backend, flag dan hasil uji pada bukti kandidat.
 
+## Status distribusi · 1 Desember 2026
+
+| Kanal | Bukti dan kebutuhan |
+|---|---|
+| Android signing | Flavor `prod` menghasilkan AAB 69.389.424 B dan `jarsigner -verify` lulus dengan keystore sekali pakai. AAB berlabel `DO-NOT-UPLOAD` memakai endpoint sintetis. Keystore uji sudah dihapus. |
+| Google Play internal testing | Memerlukan akses ke listing `id.halaqah.mobile`, konfigurasi build tujuan, dan upload key yang terdaftar. Buat AAB baru, verifikasi tanda tangan dengan sertifikat upload, lalu unggah ke **Testing → Internal testing** dan catat version code serta tautan opt-in. [Google Play Internal Testing](https://support.google.com/googleplay/android-developer/answer/9845334) |
+| TestFlight | Memerlukan macOS/Xcode dengan SDK yang diterima Apple, akses ke listing `id.halaqah.mobile`, dan signing team distribusi. Verifikasi Archive dan unggah ke App Store Connect, lalu hubungkan build yang sudah diproses ke grup internal. [Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds) · [TestFlight](https://developer.apple.com/testflight/) |
+| Produksi | Status belum dirilis. Gunakan kandidat yang teruji pada kanal internal dan catat distribusi per platform. |
+
 ## Aktivasi dan pemulihan
 
 Mulai dari cohort internal lalu kelompok pilot yang disetujui. Pantau kegagalan login dan callback, sesi Realtime, scan/absen ganda atau hilang, kesalahan ekspor, crash dan selisih hasil terhadap web. Hentikan perluasan bila muncul indikasi kebocoran data, absensi hilang/ganda, atau pengguna berpindah ke role yang salah.

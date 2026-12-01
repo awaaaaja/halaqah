@@ -20,10 +20,10 @@ dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 flutter run --flavor dev --dart-define-from-file=config.local
-flutter build apk --debug --flavor staging --dart-define-from-file=staging.local
+flutter build apk --release --flavor staging --split-per-abi --target-platform android-arm64 --dart-define-from-file=staging.local
 ```
 
-Validasi login tiap role, NIM/email, buka ulang app, perubahan status pada resume, dan konfirmasi email di perangkat nyata memakai project uji. File APK debug hanya untuk pengujian internal. Konfigurasi signing Android produksi dimuat melalui variabel CI sesuai [runbook rilis](../docs-mobile/RELEASE-RUNBOOK.md). Bukti uji dan batas aktivasi fitur ada di [verifikasi Sprint 05–08](../docs-mobile/SPRINT-05-08-VERIFICATION.md).
+Validasi login tiap role, NIM/email, buka ulang app, perubahan status pada resume, dan konfirmasi email di perangkat nyata memakai project uji. APK staging ARM64 memakai signing internal untuk pengujian perangkat. Gunakan build profile untuk pengukuran performa perangkat dan Android App Bundle untuk distribusi Play. Konfigurasi signing Android produksi dimuat melalui variabel CI. [Runbook rilis](../docs-mobile/RELEASE-RUNBOOK.md) · [Handoff staging](../docs-mobile/STAGING-HANDOFF.md)
 
 ## QR dan kehadiran
 
