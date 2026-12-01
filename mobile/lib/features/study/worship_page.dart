@@ -35,13 +35,12 @@ class _WorshipPageState extends State<WorshipPage> {
   void initState() {
     super.initState();
     _refresh();
-    unawaited(_listen());
   }
 
-  Future<void> _listen() async {
+  Future<void> _listen(Future<List<Map<String, dynamic>>> snapshot) async {
     try {
-      await _rows;
-      if (!mounted) return;
+      await snapshot;
+      if (!mounted || _channel != null || !identical(snapshot, _rows)) return;
       final owner = widget.person?.id ?? widget.scope.id;
       final client = widget.backend.client;
       _channel = client
@@ -82,6 +81,7 @@ class _WorshipPageState extends State<WorshipPage> {
       _month,
       person: widget.person?.id,
     );
+    if (_channel == null) unawaited(_listen(_rows));
   }
 
   @override

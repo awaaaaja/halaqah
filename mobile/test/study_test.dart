@@ -396,13 +396,17 @@ void main() {
     test('a broken connection falls back to the offline cache', () async {
       final dir = Directory.systemTemp.createTempSync('quran-cache-offline');
       addTearDown(() => dir.deleteSync(recursive: true));
-      File('${dir.path}/equran-v2-surat-1.json').writeAsStringSync(
-        '{"data":{"nomor":1,"nama":"Al-Fatihah","ayat":[{"nomorAyat":1}]}}',
-      );
+      File('${dir.path}/equran-v2-surat-1.json')
+        ..writeAsStringSync(
+          '{"data":{"nomor":1,"nama":"Al-Fatihah","ayat":[{"nomorAyat":1}]}}',
+        )
+        ..setLastModifiedSync(DateTime.now().subtract(const Duration(days: 2)));
+      var requests = 0;
       final content = QuranContent(
-        client: MockClient(
-          (_) async => throw const SocketException('fixture offline'),
-        ),
+        client: MockClient((_) async {
+          requests++;
+          throw const SocketException('fixture offline');
+        }),
         cache: () async => dir,
       );
       addTearDown(content.close);
@@ -410,6 +414,7 @@ void main() {
       final data = await content.load(number: 1) as Map<String, dynamic>;
       expect(data['nomor'], 1);
       expect(data['nama'], 'Al-Fatihah');
+      expect(requests, 1);
     });
 
     test('a slow service times out and reports the offline message', () async {
@@ -455,13 +460,17 @@ void main() {
       );
     });
 
-    test('a successful download is written for later offline reading', () async {
+    test('a fresh cached surah opens again without another request', () async {
       final dir = Directory.systemTemp.createTempSync('quran-cache-write');
       addTearDown(() => dir.deleteSync(recursive: true));
       final body =
           '{"data":{"nomor":112,"nama":"Al-Ikhlas","ayat":[{"nomorAyat":1}]}}';
+      var requests = 0;
       final content = QuranContent(
-        client: MockClient((_) async => _response(200, body)),
+        client: MockClient((_) async {
+          requests++;
+          return _response(200, body);
+        }),
         cache: () async => dir,
       );
       addTearDown(content.close);
@@ -472,6 +481,8 @@ void main() {
         File('${dir.path}/equran-v2-surat-112.json').readAsStringSync(),
         body,
       );
+      expect(await content.load(number: 112), data);
+      expect(requests, 1);
     });
   });
 }

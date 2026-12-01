@@ -106,6 +106,38 @@ void main() {
     expect(first.canScan, isFalse);
   });
 
+  test(
+    'Realtime bursts queue one follow-up read without overlapping snapshots',
+    () async {
+      await first.open('Liqa fixture');
+      final initialReads = repository.activeReads;
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      repository.onRead = () async {
+        if (!started.isCompleted) started.complete();
+        await gate.future;
+      };
+
+      final initial = first.reload();
+      await started.future;
+      for (var i = 0; i < 30; i++) {
+        repository.events.add(null);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(repository.activeReads, initialReads + 1);
+
+      final followUp = Completer<void>();
+      repository.onRead = () async => followUp.complete();
+      await repository.close('group', 'session');
+      gate.complete();
+      await initial;
+      await followUp.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.activeReads, initialReads + 2);
+      expect(first.meeting?.open, isFalse);
+    },
+  );
+
   testWidgets('member card renders raw compatible QR with a PNG share action', (
     tester,
   ) async {
@@ -153,6 +185,8 @@ class _Fixture implements AttendanceRepository {
   final rows = <(String, String), CheckIn>{};
   Meeting? current;
   int lookups = 0;
+  int activeReads = 0;
+  Future<void> Function()? onRead;
   bool timeoutAfterCommit = false;
 
   @override
@@ -162,8 +196,12 @@ class _Fixture implements AttendanceRepository {
   Future<String?> myQr() async => qrFixture;
 
   @override
-  Future<Meeting?> active(String groupId) async =>
-      current?.open == true ? current : null;
+  Future<Meeting?> active(String groupId) async {
+    activeReads++;
+    final snapshot = current;
+    await onRead?.call();
+    return snapshot?.open == true ? snapshot : null;
+  }
 
   @override
   Future<Meeting?> meeting(String groupId, String meetingId) async =>

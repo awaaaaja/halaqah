@@ -22,6 +22,7 @@ class QuranContent {
   final http.Client _client;
   final Future<Directory> Function() _cache;
   final Duration timeout;
+  static const _freshness = Duration(days: 1);
 
   void close() => _client.close();
 
@@ -39,7 +40,8 @@ class QuranContent {
       // Online reading remains available without disk cache.
     }
     Object decode(String body) {
-      final data = (jsonDecode(body) as Map)['data'];
+      final envelope = jsonDecode(body);
+      final data = envelope is Map<String, dynamic> ? envelope['data'] : null;
       if (number == null && data is List && data.isNotEmpty) return data;
       if (number != null &&
           data is Map<String, dynamic> &&
@@ -50,6 +52,22 @@ class QuranContent {
       throw const FormatException('Konten Qur’an kosong.');
     }
 
+    Future<Object?> readCache({required bool onlyFresh}) async {
+      final cached = file;
+      if (cached == null) return null;
+      try {
+        final stat = await cached.stat();
+        if (stat.type != FileSystemEntityType.file) return null;
+        final age = DateTime.now().difference(stat.modified);
+        if (onlyFresh && (age.isNegative || age >= _freshness)) return null;
+        return decode(await cached.readAsString());
+      } on Exception {
+        return null;
+      }
+    }
+
+    final fresh = await readCache(onlyFresh: true);
+    if (fresh != null) return fresh;
     try {
       final response = await _client
           .get(Uri.https('equran.id', '/api/v2/$resource$suffix'))
@@ -66,13 +84,8 @@ class QuranContent {
       }
       return data;
     } on Exception {
-      try {
-        if (file != null && await file.exists()) {
-          return decode(await file.readAsString());
-        }
-      } on Exception {
-        // A partial cache has the same recovery as a missing cache.
-      }
+      final fallback = await readCache(onlyFresh: false);
+      if (fallback != null) return fallback;
       throw const SessionIssue(
         'Konten belum tersedia. Sambungkan internet dan coba lagi.',
       );

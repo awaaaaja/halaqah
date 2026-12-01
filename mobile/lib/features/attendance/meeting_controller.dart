@@ -22,14 +22,18 @@ class MeetingController extends ChangeNotifier {
   StreamSubscription<void>? _feed;
   Timer? _refresh;
   bool _needsRefresh = false;
+  int _readsInFlight = 0;
 
-  bool get canScan => !busy && meeting?.open == true && participant == null;
+  bool get scannerVisible => meeting?.open == true && participant == null;
+  bool get canScan => !busy && scannerVisible;
 
   void _changed() {
     if (!_disposed) notifyListeners();
   }
 
   Future<void> reload() async {
+    if (_disposed) return;
+    _readsInFlight++;
     final revision = ++_revision;
     try {
       final active = await repository.active(groupId);
@@ -63,10 +67,12 @@ class MeetingController extends ChangeNotifier {
         entries = [];
       }
     } finally {
+      _readsInFlight--;
       if (!_disposed && revision == _revision) {
         loading = false;
         _changed();
       }
+      _scheduleRefresh();
     }
   }
 
@@ -75,12 +81,24 @@ class MeetingController extends ChangeNotifier {
     _observedMeeting = id;
     unawaited(_feed?.cancel());
     _feed = repository.changes(groupId, meetingId: id).listen((_) {
-      _refresh?.cancel();
-      if (busy) {
-        _needsRefresh = true;
-      } else {
-        _refresh = Timer(const Duration(milliseconds: 220), reload);
-      }
+      _needsRefresh = true;
+      _scheduleRefresh();
+    });
+  }
+
+  void _scheduleRefresh() {
+    if (_disposed ||
+        busy ||
+        _readsInFlight > 0 ||
+        !_needsRefresh ||
+        _refresh != null) {
+      return;
+    }
+    _refresh = Timer(const Duration(milliseconds: 220), () {
+      _refresh = null;
+      if (_disposed || busy || _readsInFlight > 0) return;
+      _needsRefresh = false;
+      unawaited(reload());
     });
   }
 
@@ -191,6 +209,7 @@ class MeetingController extends ChangeNotifier {
     if (_disposed || busy) return;
     ++_revision;
     _refresh?.cancel();
+    _refresh = null;
     busy = true;
     notice = null;
     _changed();
@@ -203,10 +222,7 @@ class MeetingController extends ChangeNotifier {
     } finally {
       busy = false;
       _changed();
-      if (_needsRefresh && !_disposed) {
-        _needsRefresh = false;
-        unawaited(reload());
-      }
+      _scheduleRefresh();
     }
   }
 

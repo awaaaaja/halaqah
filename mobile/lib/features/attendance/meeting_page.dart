@@ -29,6 +29,7 @@ class _MeetingPageState extends State<MeetingPage> {
   late final AppLifecycleListener _lifecycle;
   var _foreground = true;
   var _cameraRequested = false;
+  var _cameraSyncScheduled = false;
   String? _cameraMeetingId;
   final _scanClock = Stopwatch()..start();
   String? _lastToken;
@@ -83,8 +84,12 @@ class _MeetingPageState extends State<MeetingPage> {
   }
 
   void _scheduleCamera() {
-    if (_camera == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncCamera());
+    if (_camera == null || _cameraSyncScheduled) return;
+    _cameraSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _cameraSyncScheduled = false;
+      _syncCamera();
+    });
   }
 
   void _syncCamera() {
@@ -93,7 +98,7 @@ class _MeetingPageState extends State<MeetingPage> {
     _cameraWork = _cameraWork.then((_) async {
       if (!mounted) return;
       final shouldRun =
-          _foreground && _cameraRequested && _session?.canScan == true;
+          _foreground && _cameraRequested && _session?.scannerVisible == true;
       try {
         if (shouldRun && !camera.value.isRunning) {
           await camera.start();
@@ -215,11 +220,20 @@ class _MeetingPageState extends State<MeetingPage> {
             ? const Center(
                 child: CircularProgressIndicator(semanticsLabel: 'Memuat sesi'),
               )
-            : ListView(
-                padding: const EdgeInsets.all(16),
-                children: _content(session),
-              ),
+            : _meetingList(session),
       ),
+    );
+  }
+
+  Widget _meetingList(MeetingController session) {
+    final header = _content(session);
+    final entries = session.entries;
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: header.length + entries.length,
+      itemBuilder: (_, index) => index < header.length
+          ? header[index]
+          : CheckInTile(entry: entries[index - header.length]),
     );
   }
 
@@ -229,6 +243,12 @@ class _MeetingPageState extends State<MeetingPage> {
     final safeToWrite = widget.repository.writesEnabled;
     final candidate = session.participant;
     final busy = session.busy;
+    final counts = <AttendanceStatus, int>{};
+    for (final entry in session.entries) {
+      if (entry.status case final status?) {
+        counts.update(status, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
     return [
       Text(
         active
@@ -350,15 +370,10 @@ class _MeetingPageState extends State<MeetingPage> {
           spacing: 8,
           children: [
             for (final status in AttendanceStatus.values)
-              Chip(
-                label: Text(
-                  '${status.label} ${session.entries.where((item) => item.status == status).length}',
-                ),
-              ),
+              Chip(label: Text('${status.label} ${counts[status] ?? 0}')),
           ],
         ),
         if (session.entries.isEmpty) const Text('Belum ada peserta tercatat.'),
-        for (final entry in session.entries) CheckInTile(entry: entry),
       ],
     ];
   }
