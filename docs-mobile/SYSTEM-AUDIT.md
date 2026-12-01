@@ -8,7 +8,7 @@ Mulai dari [Peta fitur dan rute](FEATURE-MAPPING.md) untuk inventaris lengkap. G
 
 | Sumber | Cara dipakai |
 |---|---|
-| `graphify-out/GRAPH_REPORT.md` dan laporan bertanggal `2026-08-15` | Indeks simbol dan kelompok fitur. Snapshot utama dibangun dari `3066ed16`, arsip dari `ff34b0b2`. Dibandingkan dengan HEAD, snapshot utama berbeda pada 48 file di `src/`, `supabase/migrations/`, `scripts/`, dan `package.json`. NIM, perhitungan ASA, amalan, pengelolaan akun, dan dashboard ditelusuri ke source terkini. |
+| `graphify-out/GRAPH_REPORT.md` dan arsip `2026-08-15` | Indeks simbol dan kelompok fitur. Snapshot aktif dibangun ulang **2 Desember 2026** dari `e6cf1c7` (termasuk perubahan working tree saat rebuild): **4.383 node, 5.089 edge, 324 komunitas**, mencakup `mobile/lib`, `src/`, `supabase/` dan `scripts/`. Arsip `2026-08-15` (`3066ed16`) dan `ff34b0b2` dipertahankan sebagai pembanding. Parser SQL (`graphifyy[sql]`) menambahkan 78 node dari 23 migrasi. NIM, perhitungan ASA, amalan, pengelolaan akun, absensi QR, laporan, dan dashboard ditelusuri ke source terkini. |
 | `src/`, `package.json`, `public/sw.js`, `vercel.json` | Bukti rute aktual, perilaku antarmuka, request, dependensi, dan shell web. |
 | `supabase/migrations/`, `supabase/functions/admin-create-user/index.ts`, pengaturan relevan `supabase/config.toml` | Kontrak yang dapat direkonstruksi dari repo. Urutkan migrasi dan perhatikan fungsi overload, policy yang tetap hidup, dan perbedaan grants dengan tampilan UI. |
 | `scripts/` | Alur provisioning, seeding kelompok/mentor, dan penanganan Posttest sebagai operasi batch. Pembacaan bagian yang menggambarkan proses dan bentuk query, dengan data sumber dan pemetaan identitas dikecualikan. |
