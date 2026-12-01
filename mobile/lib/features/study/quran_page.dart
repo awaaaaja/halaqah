@@ -44,8 +44,9 @@ class QuranContent {
       if (number != null &&
           data is Map<String, dynamic> &&
           data[tafsir ? 'tafsir' : 'ayat'] is List &&
-          data['nomor'] == number)
+          data['nomor'] == number) {
         return data;
+      }
       throw const FormatException('Konten Qur’an kosong.');
     }
 
@@ -53,8 +54,9 @@ class QuranContent {
       final response = await _client
           .get(Uri.https('equran.id', '/api/v2/$resource$suffix'))
           .timeout(timeout);
-      if (response.statusCode != 200)
+      if (response.statusCode != 200) {
         throw const HttpException('Konten tidak tersedia');
+      }
       final body = utf8.decode(response.bodyBytes);
       final data = decode(body);
       try {
@@ -65,8 +67,9 @@ class QuranContent {
       return data;
     } on Exception {
       try {
-        if (file != null && await file.exists())
+        if (file != null && await file.exists()) {
           return decode(await file.readAsString());
+        }
       } on Exception {
         // A partial cache has the same recovery as a missing cache.
       }
@@ -121,15 +124,17 @@ class _QuranPageState extends State<QuranPage> {
           child: FutureBuilder(
             future: _index,
             builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done)
+              if (snapshot.connectionState != ConnectionState.done) {
                 return const Center(child: CircularProgressIndicator());
-              if (snapshot.hasError)
+              }
+              if (snapshot.hasError) {
                 return Center(
                   child: TextButton(
                     onPressed: () => setState(() => _index = _content.load()),
                     child: Text(studyError(snapshot.error!)),
                   ),
                 );
+              }
               final rows = (snapshot.requireData as List)
                   .cast<Map<String, dynamic>>()
                   .where((row) {
@@ -140,8 +145,9 @@ class _QuranPageState extends State<QuranPage> {
                         row['nomor'].toString() == _term;
                   })
                   .toList();
-              if (rows.isEmpty)
+              if (rows.isEmpty) {
                 return const Center(child: Text('Surat tidak ditemukan.'));
+              }
               return ListView.builder(
                 itemCount: rows.length,
                 itemBuilder: (context, index) {
@@ -226,11 +232,12 @@ class _SurahPageState extends State<_SurahPage> {
           .maybeSingle();
       if (mounted) setState(() => _bookmark = row?['ayat_nomor'] as int?);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(
           () =>
               _message = 'Bookmark belum dapat dimuat. Bacaan tetap tersedia.',
         );
+      }
     }
   }
 
@@ -248,11 +255,12 @@ class _SurahPageState extends State<_SurahPage> {
           }, onConflict: 'user_id,surat_nomor')
           .select('ayat_nomor')
           .single();
-      if (mounted)
+      if (mounted) {
         setState(() {
           _bookmark = verse;
           _message = 'Bookmark ayat $verse tersimpan.';
         });
+      }
     } catch (error) {
       if (mounted) setState(() => _message = studyError(error));
     } finally {
@@ -315,11 +323,12 @@ class _SurahPageState extends State<_SurahPage> {
               selected: _showTafsir,
               onSelected: (value) => setState(() {
                 _showTafsir = value;
-                if (value)
+                if (value) {
                   _tafsir ??= widget.content.load(
                     number: widget.number,
                     tafsir: true,
                   );
+                }
               }),
             ),
             DropdownButton<String>(
@@ -364,15 +373,17 @@ class _SurahPageState extends State<_SurahPage> {
                           await player.pause();
                         } else {
                           if (player.processingState ==
-                              ProcessingState.completed)
+                              ProcessingState.completed) {
                             await player.seek(Duration.zero);
+                          }
                           await player.play();
                         }
                       } catch (_) {
-                        if (mounted)
+                        if (mounted) {
                           setState(
                             () => _message = 'Pemutaran audio terputus.',
                           );
+                        }
                       }
                     },
                   );
@@ -386,9 +397,10 @@ class _SurahPageState extends State<_SurahPage> {
           child: FutureBuilder(
             future: _showTafsir ? _tafsir : _surah,
             builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done)
+              if (snapshot.connectionState != ConnectionState.done) {
                 return const Center(child: CircularProgressIndicator());
-              if (snapshot.hasError)
+              }
+              if (snapshot.hasError) {
                 return Center(
                   child: TextButton(
                     onPressed: () => setState(() {
@@ -404,6 +416,7 @@ class _SurahPageState extends State<_SurahPage> {
                     child: Text(studyError(snapshot.error!)),
                   ),
                 );
+              }
               final envelope = snapshot.requireData as Map<String, dynamic>;
               final entries =
                   (envelope[_showTafsir ? 'tafsir' : 'ayat'] as List)
@@ -444,11 +457,12 @@ class _SurahPageState extends State<_SurahPage> {
                       itemCount: entries.length - start,
                       itemBuilder: (context, index) {
                         final verse = entries[index + start];
-                        if (_showTafsir)
+                        if (_showTafsir) {
                           return ListTile(
                             title: Text('Ayat ${verse['ayat']}'),
                             subtitle: Text(verse['teks'] as String? ?? ''),
                           );
+                        }
                         final number = verse['nomorAyat'] as int;
                         return Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),

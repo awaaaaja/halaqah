@@ -95,8 +95,9 @@ AttendanceReport makeAttendanceSnapshot(
 }
 
 Future<void> verifyAttendanceReport(StudyBackend backend, Profile scope) async {
-  if (!backend.reports || scope.role != Role.operator)
+  if (!backend.reports || scope.role != Role.operator) {
     throw const SessionIssue('Laporan absensi menunggu verifikasi backend.');
+  }
   await backend.check(scope);
 }
 
@@ -153,8 +154,9 @@ Future<AttendanceReport> fetchAttendanceReport(
     if (page.length < 100) break;
   }
   final report = makeAttendanceSnapshot(filter, sessions, attendance);
-  if (report.file.rows.length > reportLimit)
+  if (report.file.rows.length > reportLimit) {
     throw const SessionIssue('Persempit rentang laporan.');
+  }
   return report;
 }
 
@@ -204,11 +206,12 @@ class _AttendanceReportPageState extends State<AttendanceReportPage> {
   Future<void> _pick(bool from) async {
     final selected = await showDatePicker(
       context: context,
+      useRootNavigator: false,
       initialDate: from ? _from : _until,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
-    if (mounted && selected != null)
+    if (mounted && selected != null) {
       setState(() {
         if (from) {
           _from = selected;
@@ -216,6 +219,7 @@ class _AttendanceReportPageState extends State<AttendanceReportPage> {
           _until = selected;
         }
       });
+    }
   }
 
   @override
@@ -226,7 +230,7 @@ class _AttendanceReportPageState extends State<AttendanceReportPage> {
     ),
     body: !widget.backend.reports
         ? const Center(child: Text('Laporan menunggu verifikasi backend.'))
-        : Column(
+        : ListView(
             children: [
               ExpansionTile(
                 initiallyExpanded: true,
@@ -249,8 +253,9 @@ class _AttendanceReportPageState extends State<AttendanceReportPage> {
                   FutureBuilder(
                     future: _groups,
                     builder: (context, snapshot) {
-                      if (snapshot.hasError)
+                      if (snapshot.hasError) {
                         return Text(studyError(snapshot.error!));
+                      }
                       final groups =
                           snapshot.data ?? const <Map<String, dynamic>>[];
                       return DropdownButtonFormField<String>(
@@ -307,107 +312,109 @@ class _AttendanceReportPageState extends State<AttendanceReportPage> {
                   ),
                 ],
               ),
-              Expanded(
-                child: _report == null
-                    ? const Center(
-                        child: Text('Pilih filter untuk membuat pratinjau.'),
-                      )
-                    : FutureBuilder(
-                        future: _report,
-                        builder: (context, snapshot) {
-                          if (snapshot.connectionState != ConnectionState.done)
-                            return const Center(
-                              child: CircularProgressIndicator(),
-                            );
-                          if (snapshot.hasError)
-                            return Center(
-                              child: TextButton(
-                                onPressed: _fetch,
-                                child: Text(studyError(snapshot.error!)),
-                              ),
-                            );
-                          final report = snapshot.requireData;
-                          final rows = report.file.rows;
-                          final page = rows.skip(_page * 25).take(25);
-                          return ListView(
-                            children: [
-                              ListTile(
-                                title: Text(report.file.filter),
-                                subtitle: Text(
-                                  '${report.sessions} sesi · ${report.recorded} absen · ${report.rate}% hadir\n'
-                                  'Hadir ${report.checkIns['hadir']} · Izin ${report.checkIns['izin']} · Alpa ${report.checkIns['alpa']}',
-                                ),
-                              ),
-                              if (report.days.isNotEmpty)
-                                ExpansionTile(
-                                  title: const Text('Tren harian'),
-                                  children: [
-                                    for (final entry
-                                        in report.days.entries.take(31))
-                                      ListTile(
-                                        title: Text(entry.key),
-                                        subtitle: LinearProgressIndicator(
-                                          value: entry.value.recorded == 0
-                                              ? 0
-                                              : entry.value.present /
-                                                    entry.value.recorded,
-                                        ),
-                                        trailing: Text(
-                                          '${entry.value.present}/${entry.value.recorded}',
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ReportActions(
-                                key: ValueKey(report),
-                                enabled: true,
-                                source: () async => report.file,
-                                beforeShare: () => verifyAttendanceReport(
-                                  widget.backend,
-                                  widget.scope,
-                                ),
-                              ),
-                              if (rows.isEmpty)
-                                const ListTile(
-                                  title: Text(
-                                    'Tidak ada data dengan filter ini.',
-                                  ),
-                                ),
-                              for (final row in page)
-                                ListTile(
-                                  title: Text('${row[4]} · ${row[6]}'),
-                                  subtitle: Text(
-                                    '${row[0]} · ${row[1]} · ${row[2]}',
-                                  ),
-                                ),
-                              if (rows.length > 25)
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    IconButton(
-                                      tooltip: 'Halaman sebelumnya',
-                                      onPressed: _page == 0
-                                          ? null
-                                          : () => setState(() => _page--),
-                                      icon: const Icon(Icons.chevron_left),
-                                    ),
-                                    Text(
-                                      'Halaman ${_page + 1} dari ${(rows.length / 25).ceil()}',
-                                    ),
-                                    IconButton(
-                                      tooltip: 'Halaman berikutnya',
-                                      onPressed: (_page + 1) * 25 >= rows.length
-                                          ? null
-                                          : () => setState(() => _page++),
-                                      icon: const Icon(Icons.chevron_right),
-                                    ),
-                                  ],
-                                ),
-                            ],
+              _report == null
+                  ? const Center(
+                      child: Text('Pilih filter untuk membuat pratinjau.'),
+                    )
+                  : FutureBuilder(
+                      future: _report,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState != ConnectionState.done) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
                           );
-                        },
-                      ),
-              ),
+                        }
+                        if (snapshot.hasError) {
+                          return Center(
+                            child: TextButton(
+                              onPressed: _fetch,
+                              child: Text(studyError(snapshot.error!)),
+                            ),
+                          );
+                        }
+                        final report = snapshot.requireData;
+                        final rows = report.file.rows;
+                        final page = rows.skip(_page * 25).take(25);
+                        return Column(
+                          children: [
+                            ListTile(
+                              title: Text(report.file.filter),
+                              subtitle: Text(
+                                '${report.sessions} sesi · ${report.recorded} absen · ${report.rate}% hadir\n'
+                                'Hadir ${report.checkIns['hadir']} · Izin ${report.checkIns['izin']} · Alpa ${report.checkIns['alpa']}',
+                              ),
+                            ),
+                            if (report.days.isNotEmpty)
+                              ExpansionTile(
+                                title: const Text('Tren harian'),
+                                children: [
+                                  for (final entry in report.days.entries.take(
+                                    31,
+                                  ))
+                                    ListTile(
+                                      title: Text(entry.key),
+                                      subtitle: LinearProgressIndicator(
+                                        value: entry.value.recorded == 0
+                                            ? 0
+                                            : entry.value.present /
+                                                  entry.value.recorded,
+                                      ),
+                                      trailing: Text(
+                                        '${entry.value.present}/${entry.value.recorded}',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ReportActions(
+                              key: ValueKey(report),
+                              enabled: true,
+                              source: () async => report.file,
+                              beforeShare: () => verifyAttendanceReport(
+                                widget.backend,
+                                widget.scope,
+                              ),
+                            ),
+                            if (rows.isEmpty)
+                              const ListTile(
+                                title: Text(
+                                  'Tidak ada data dengan filter ini.',
+                                ),
+                              ),
+                            for (final row in page)
+                              ListTile(
+                                title: Text('${row[4]} · ${row[6]}'),
+                                subtitle: Text(
+                                  '${row[0]} · ${row[1]} · ${row[2]}',
+                                ),
+                              ),
+                            if (rows.length > 25)
+                              Wrap(
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  IconButton(
+                                    tooltip: 'Halaman sebelumnya',
+                                    onPressed: _page == 0
+                                        ? null
+                                        : () => setState(() => _page--),
+                                    icon: const Icon(Icons.chevron_left),
+                                  ),
+                                  Text(
+                                    'Halaman ${_page + 1} dari ${(rows.length / 25).ceil()}',
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Halaman berikutnya',
+                                    onPressed: (_page + 1) * 25 >= rows.length
+                                        ? null
+                                        : () => setState(() => _page++),
+                                    icon: const Icon(Icons.chevron_right),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        );
+                      },
+                    ),
             ],
           ),
   );

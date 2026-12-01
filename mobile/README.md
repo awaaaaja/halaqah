@@ -23,7 +23,7 @@ flutter run --flavor dev --dart-define-from-file=config.local
 flutter build apk --debug --flavor staging --dart-define-from-file=staging.local
 ```
 
-Validasi login tiap role, NIM/email, buka ulang app, perubahan status pada resume, dan konfirmasi email di perangkat nyata memakai project uji. File APK debug hanya untuk pengujian internal. Signing distribusi belum dikonfigurasi.
+Validasi login tiap role, NIM/email, buka ulang app, perubahan status pada resume, dan konfirmasi email di perangkat nyata memakai project uji. File APK debug hanya untuk pengujian internal. Konfigurasi signing Android produksi dimuat melalui variabel CI sesuai [runbook rilis](../docs-mobile/RELEASE-RUNBOOK.md). Bukti uji dan batas aktivasi fitur ada di [verifikasi Sprint 05–08](../docs-mobile/SPRINT-05-08-VERIFICATION.md).
 
 ## QR dan kehadiran
 

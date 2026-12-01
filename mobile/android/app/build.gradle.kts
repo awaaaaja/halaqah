@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val releaseSigning = listOf(
+    "HALAQAH_ANDROID_KEYSTORE",
+    "HALAQAH_ANDROID_STORE_PASSWORD",
+    "HALAQAH_ANDROID_KEY_ALIAS",
+    "HALAQAH_ANDROID_KEY_PASSWORD",
+).associateWith { providers.environmentVariable(it) }
+
 android {
     namespace = "id.halaqah.halaqah_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -31,29 +38,46 @@ android {
 
     buildFeatures { resValues = true }
 
+    val productionSigning = signingConfigs.create("production") {
+        storeFile = releaseSigning.getValue("HALAQAH_ANDROID_KEYSTORE").orNull
+            ?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+        storePassword = releaseSigning.getValue("HALAQAH_ANDROID_STORE_PASSWORD").orNull
+        keyAlias = releaseSigning.getValue("HALAQAH_ANDROID_KEY_ALIAS").orNull
+        keyPassword = releaseSigning.getValue("HALAQAH_ANDROID_KEY_PASSWORD").orNull
+    }
+    val debugSigning = signingConfigs.getByName("debug")
+
     flavorDimensions += "environment"
     productFlavors {
         create("dev") {
             dimension = "environment"
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "Halaqah Dev")
+            signingConfig = debugSigning
         }
         create("staging") {
             dimension = "environment"
             applicationIdSuffix = ".staging"
             resValue("string", "app_name", "Halaqah Staging")
+            signingConfig = debugSigning
         }
         create("prod") {
             dimension = "environment"
             resValue("string", "app_name", "Halaqah")
+            signingConfig = productionSigning
         }
     }
+}
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+tasks.configureEach {
+    if (name == "preProdReleaseBuild") {
+        doFirst {
+            val missing = releaseSigning.filterValues { it.orNull.isNullOrBlank() }.keys
+            if (missing.isNotEmpty()) {
+                throw GradleException("Missing Halaqah Android release signing configuration: ${missing.joinToString()}")
+            }
+            val keyStore = rootProject.file(releaseSigning.getValue("HALAQAH_ANDROID_KEYSTORE").get())
+            if (!keyStore.isFile) throw GradleException("The Halaqah Android release keystore is unavailable.")
         }
     }
 }

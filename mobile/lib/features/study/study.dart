@@ -44,8 +44,9 @@ class StudyBackend {
   final bool reports;
 
   Future<void> check(Profile scope) async {
-    if (client.auth.currentUser?.id != scope.id)
+    if (client.auth.currentUser?.id != scope.id) {
       throw const SessionIssue('Sesi telah berubah.');
+    }
     final row = await client
         .from('profiles')
         .select('role,status_akun,group_id')
@@ -80,8 +81,9 @@ class StudyBackend {
   }
 
   void member(Profile scope) {
-    if (scope.role != Role.member)
+    if (scope.role != Role.member) {
       throw const SessionIssue('Fitur ini khusus anggota.');
+    }
   }
 }
 

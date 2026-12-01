@@ -1,8 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:excel/excel.dart' as xlsx;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
@@ -31,8 +31,20 @@ class ReportSnapshot {
 
 enum ReportType { pdf, xlsx }
 
-Future<Uint8List> encodeReport((ReportSnapshot, ReportType) job) async {
-  final (report, type) = job;
+typedef ReportFonts = ({ByteData latin, ByteData arabic});
+
+Future<ReportFonts> loadReportFonts() async {
+  final latin = await rootBundle.load('assets/report_fonts/NotoSans.ttf');
+  final arabic = await rootBundle.load(
+    'assets/report_fonts/NotoSansArabic.ttf',
+  );
+  return (latin: latin, arabic: arabic);
+}
+
+Future<Uint8List> encodeReport(
+  (ReportSnapshot, ReportType, ReportFonts?) job,
+) async {
+  final (report, type, fonts) = job;
   if (type == ReportType.xlsx) {
     final workbook = xlsx.Excel.createExcel();
     final sheet = workbook['Sheet1'];
@@ -53,9 +65,24 @@ Future<Uint8List> encodeReport((ReportSnapshot, ReportType) job) async {
             .toList(),
       );
     }
+    final metadata = workbook['Filter'];
+    metadata.appendRow([xlsx.TextCellValue(report.title)]);
+    metadata.appendRow([xlsx.TextCellValue(report.filter)]);
+    metadata.appendRow([
+      xlsx.TextCellValue('Baris data'),
+      xlsx.IntCellValue(report.rows.length),
+    ]);
     return Uint8List.fromList(workbook.encode()!);
   }
-  final document = pdf.Document();
+  if (fonts == null) throw StateError('PDF report fonts are required.');
+  final baseFont = pdf.Font.ttf(fonts.latin);
+  final document = pdf.Document(
+    theme: pdf.ThemeData.withFont(
+      base: baseFont,
+      bold: baseFont,
+      fontFallback: [pdf.Font.ttf(fonts.arabic)],
+    ),
+  );
   String display(Object? value) {
     final text = switch (value) {
       DateTime date =>
@@ -63,10 +90,34 @@ Future<Uint8List> encodeReport((ReportSnapshot, ReportType) job) async {
       null => '-',
       _ => value.toString(),
     };
-    // The built-in export font supports Latin-1. Limit long cells to fit a page.
-    final latin = String.fromCharCodes(text.runes.map((r) => r > 255 ? 32 : r));
-    return latin.length > 560 ? '${latin.substring(0, 557)}...' : latin;
+    // Keep a single cell short enough to fit on a page.
+    return text.runes.length > 560
+        ? '${String.fromCharCodes(text.runes.take(557))}...'
+        : text;
   }
+
+  final rtlText = RegExp(r'[\u0590-\u08FF]');
+  pdf.Widget table(Iterable<List<Object?>> rows) =>
+      pdf.TableHelper.fromTextArray(
+        headers: report.headings,
+        data: [for (final row in rows) row.map(display).toList()],
+        cellPadding: const pdf.EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+        defaultColumnWidth: const pdf.FlexColumnWidth(),
+        cellStyle: const pdf.TextStyle(fontSize: 8),
+        cellBuilder: (_, value, _) => rtlText.hasMatch(value as String)
+            ? pdf.Text(
+                value,
+                style: const pdf.TextStyle(fontSize: 8),
+                textDirection: pdf.TextDirection.rtl,
+              )
+            : null,
+        headerStyle: pdf.TextStyle(
+          fontSize: 8,
+          fontWeight: pdf.FontWeight.bold,
+        ),
+        headerDecoration: const pdf.BoxDecoration(color: PdfColors.green100),
+      );
+  const rowsPerBlock = 25;
 
   document.addPage(
     pdf.MultiPage(
@@ -95,21 +146,39 @@ Future<Uint8List> encodeReport((ReportSnapshot, ReportType) job) async {
         ),
       ),
       build: (_) => [
-        pdf.TableHelper.fromTextArray(
-          headers: report.headings,
-          data: [for (final row in report.rows) row.map(display).toList()],
-          cellStyle: const pdf.TextStyle(fontSize: 8),
-          headerStyle: pdf.TextStyle(
-            fontSize: 8,
-            fontWeight: pdf.FontWeight.bold,
-          ),
-          headerDecoration: const pdf.BoxDecoration(color: PdfColors.green100),
-        ),
-        if (report.rows.isEmpty) pdf.Text('Tidak ada data.'),
+        for (
+          var start = 0;
+          start < report.rows.length;
+          start += rowsPerBlock
+        ) ...[
+          if (start > 0) pdf.NewPage(),
+          table(report.rows.skip(start).take(rowsPerBlock)),
+        ],
+        if (report.rows.isEmpty) ...[table([]), pdf.Text('Tidak ada data.')],
       ],
     ),
   );
   return document.save();
+}
+
+Future<void> withReportFile({
+  required Directory base,
+  required Uint8List bytes,
+  required ReportType type,
+  required Future<void> Function(File file) use,
+}) async {
+  final temporary = await base.createTemp('halaqah-report-');
+  try {
+    final file = File('${temporary.path}/laporan-halaqah.${type.name}');
+    await file.writeAsBytes(bytes, flush: true);
+    await use(file);
+  } finally {
+    try {
+      await temporary.delete(recursive: true);
+    } on FileSystemException {
+      // The application cache remains subject to operating system eviction.
+    }
+  }
 }
 
 class ReportActions extends StatefulWidget {
@@ -129,6 +198,7 @@ class ReportActions extends StatefulWidget {
 
 class _ReportActionsState extends State<ReportActions> {
   bool _busy = false;
+  bool _sharing = false;
   int _revision = 0;
   String? _message;
 
@@ -143,45 +213,53 @@ class _ReportActionsState extends State<ReportActions> {
       _busy = true;
       _message = null;
     });
-    Directory? temporary;
     try {
       final source = await widget.source();
       if (!current()) return;
-      final bytes = await compute(encodeReport, (source, type));
+      final fonts = type == ReportType.pdf ? await loadReportFonts() : null;
+      if (!current()) return;
+      final bytes = await compute(encodeReport, (source, type, fonts));
       if (!current()) return;
       await widget.beforeShare();
       if (!current()) return;
       final base = await getTemporaryDirectory();
-      temporary = await base.createTemp('halaqah-report-');
-      final file = File('${temporary.path}/laporan-halaqah.${type.name}');
-      await file.writeAsBytes(bytes, flush: true);
       if (!current()) return;
-      final shared = await SharePlus.instance.share(
-        ShareParams(
-          files: [
-            XFile(
-              file.path,
-              mimeType: type == ReportType.pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      await withReportFile(
+        base: base,
+        bytes: bytes,
+        type: type,
+        use: (file) async {
+          if (!current()) return;
+          setState(() => _sharing = true);
+          final shared = await SharePlus.instance.share(
+            ShareParams(
+              files: [
+                XFile(
+                  file.path,
+                  mimeType: type == ReportType.pdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                ),
+              ],
+              sharePositionOrigin: origin,
             ),
-          ],
-          sharePositionOrigin: origin,
-        ),
+          );
+          if (current()) {
+            setState(
+              () => _message = shared.status == ShareResultStatus.dismissed
+                  ? 'Berbagi dibatalkan.'
+                  : 'Lembar berbagi ditutup.',
+            );
+          }
+        },
       );
-      if (current())
-        setState(
-          () => _message = shared.status == ShareResultStatus.dismissed
-              ? 'Berbagi dibatalkan.'
-              : 'Lembar berbagi ditutup.',
-        );
     } catch (error) {
       if (current()) setState(() => _message = studyError(error));
     } finally {
-      try {
-        await temporary?.delete(recursive: true);
-      } on FileSystemException {
-        /* OS cache pruning remains available. */
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _sharing = false;
+        });
       }
-      if (current()) setState(() => _busy = false);
     }
   }
 
@@ -201,11 +279,10 @@ class _ReportActionsState extends State<ReportActions> {
                 label: Text(type.name.toUpperCase()),
               ),
             ),
-          if (_busy)
+          if (_busy && !_sharing)
             TextButton(
               onPressed: () => setState(() {
                 _revision++;
-                _busy = false;
                 _message = 'Ekspor dibatalkan.';
               }),
               child: const Text('Batal'),
@@ -223,8 +300,9 @@ Future<ReportSnapshot> asaReport(
   Profile scope,
   AsaPeriod period,
 ) async {
-  if (!backend.reports || scope.role == Role.member)
+  if (!backend.reports || scope.role == Role.member) {
     throw const SessionIssue('Ekspor ASA belum tersedia.');
+  }
   final rows = <List<Object?>>[];
   for (var offset = 0; ; offset += 25) {
     if (scope.role == Role.operator) {
@@ -263,8 +341,9 @@ Future<ReportSnapshot> asaReport(
       }
       if (page.length < 25) break;
     }
-    if (rows.length >= reportLimit)
+    if (rows.length >= reportLimit) {
       throw const SessionIssue('Laporan terlalu besar untuk perangkat.');
+    }
   }
   return ReportSnapshot(
     scope.role == Role.operator ? 'Ranking ASA' : 'Daftar Nilai ASA',
@@ -290,11 +369,13 @@ Future<ReportSnapshot> worshipDetailReport(
   StudyBackend backend,
   Profile scope,
   DateTime month,
-  ({String id, String name}) person,
-) async {
-  if (!backend.monitoring || !backend.reports || scope.role == Role.member)
+  ({String id, String name}) person, {
+  List<Map<String, dynamic>>? snapshot,
+}) async {
+  if (!backend.monitoring || !backend.reports || scope.role == Role.member) {
     throw const SessionIssue('Ekspor amalan belum tersedia.');
-  final logs = await backend.logs(scope, month, person: person.id);
+  }
+  final logs = snapshot ?? await backend.logs(scope, month, person: person.id);
   final progress = worshipProgress(logs, monitoring: true);
   return ReportSnapshot(
     'Detail Amalan',
@@ -320,8 +401,9 @@ Future<ReportSnapshot> worshipSummaryReport(
   String? group,
   String groupLabel,
 ) async {
-  if (!backend.monitoring || !backend.reports || scope.role == Role.member)
+  if (!backend.monitoring || !backend.reports || scope.role == Role.member) {
     throw const SessionIssue('Ekspor amalan belum tersedia.');
+  }
   await backend.check(scope);
   final rows = <List<Object?>>[];
   final upper = dayKey(DateTime(month.year, month.month + 1));
@@ -359,8 +441,9 @@ Future<ReportSnapshot> worshipSummaryReport(
       ]);
     }
     if (page.length < 25) break;
-    if (rows.length >= reportLimit)
+    if (rows.length >= reportLimit) {
       throw const SessionIssue('Pilih kelompok untuk memperkecil laporan.');
+    }
   }
   return ReportSnapshot(
     'Ringkasan Amalan',

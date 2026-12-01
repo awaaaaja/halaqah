@@ -97,12 +97,6 @@ class SupabaseAuthRepository implements AuthRepository {
           verifiedEmail != null &&
           verifiedEmail != email &&
           _client.auth.currentUser?.id == id) {
-        await _client
-            .from('profiles')
-            .update({'email': verifiedEmail})
-            .eq('id', id)
-            .select('id')
-            .single();
         email = verifiedEmail;
       }
     }

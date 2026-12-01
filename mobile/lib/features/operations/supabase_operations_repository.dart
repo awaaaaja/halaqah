@@ -330,44 +330,9 @@ class SupabaseOperationsRepository implements OperationsRepository {
     }
   }
 
-  Future<bool> _moveMentor(
-    String id, {
-    required String? from,
-    required String? to,
-  }) async {
-    var query = _client
-        .from('profiles')
-        .update({'group_id': to})
-        .eq('id', id)
-        .eq('role', 'admin');
-    query = from == null
-        ? query.isFilter('group_id', null)
-        : query.eq('group_id', from);
-    if (to != null) query = query.eq('status_akun', 'aktif');
-    return (await query.select('id')).isNotEmpty;
-  }
-
-  Future<Group?> _findGroup(String id) async {
-    final row = await _client
-        .from('groups')
-        .select(_groupFields)
-        .eq('id', id)
-        .maybeSingle();
-    return row == null ? null : _group(row);
-  }
-
   @override
   Future<void> replaceMentor(Group group, Person? replacement) async {
     await _actor(Role.operator, write: true);
-    final oldId = group.mentorId;
-    final newId = replacement?.id;
-    final latest = await _findGroup(group.id);
-    if (latest == null || latest.mentorId != oldId) {
-      throw const OperationsIssue(
-        'Penugasan kelompok sudah berubah. Muat ulang daftar.',
-      );
-    }
-    if (oldId == newId) return;
     if (replacement != null &&
         (replacement.role != Role.mentor ||
             replacement.status != AccountStatus.active ||
@@ -376,38 +341,23 @@ class SupabaseOperationsRepository implements OperationsRepository {
         'Pilih Murabbi aktif yang tidak ditugaskan di kelompok lain.',
       );
     }
-    if (oldId != null && !await _moveMentor(oldId, from: group.id, to: null)) {
-      throw const OperationsIssue(
-        'Penugasan lama sudah berubah. Muat ulang daftar.',
-      );
-    }
-    if (newId == null) return;
     try {
-      final unassigned = await _findGroup(group.id);
-      if (unassigned == null ||
-          unassigned.mentorId != null ||
-          !await _moveMentor(newId, from: replacement!.groupId, to: group.id)) {
-        throw const OperationsIssue('Penugasan tidak dapat diselesaikan.');
-      }
-    } catch (_) {
-      try {
-        final actual = await _findGroup(group.id);
-        if (actual?.mentorId == newId) return;
-        if (oldId != null &&
-            actual != null &&
-            actual.mentorId == null &&
-            await _moveMentor(oldId, from: null, to: group.id)) {
-          throw const OperationsIssue(
-            'Penugasan baru gagal. Murabbi lama telah dikembalikan.',
-          );
-        }
-      } on OperationsIssue {
-        rethrow;
-      } catch (_) {
-        // The refreshed directory is the recovery surface for a second failure.
+      await _client.rpc<void>(
+        'set_group_mentor',
+        params: {
+          'p_group_id': group.id,
+          'p_expected_mentor': group.mentorId,
+          'p_next_mentor': replacement?.id,
+        },
+      );
+    } on PostgrestException catch (error) {
+      if (error.code == '40001') {
+        throw const OperationsIssue(
+          'Penugasan kelompok sudah berubah. Muat ulang daftar.',
+        );
       }
       throw const OperationsIssue(
-        'Penugasan belum selesai. Periksa Murabbi yang tercantum pada kelompok.',
+        'Penugasan gagal. Muat ulang untuk memeriksa kelompok.',
       );
     }
   }
@@ -415,29 +365,15 @@ class SupabaseOperationsRepository implements OperationsRepository {
   @override
   Future<void> deleteGroup(Group group) async {
     await _actor(Role.operator, write: true);
-    final linked = await Future.wait<int>([
-      _client
-          .from('sessions')
-          .count(CountOption.exact)
-          .eq('group_id', group.id),
-      _client
-          .from('profiles')
-          .count(CountOption.exact)
-          .eq('group_id', group.id),
-    ]);
-    if (linked[0] != 0) {
-      throw const OperationsIssue('Kelompok memiliki riwayat sesi.');
-    }
-    if (linked[1] != 0 || group.mentorId != null) {
+    try {
+      await _client.rpc<void>(
+        'delete_group_safely',
+        params: {'p_group_id': group.id, 'p_detach_members': false},
+      );
+    } on PostgrestException {
       throw const OperationsIssue(
-        'Lepaskan anggota dan Murabbi sebelum menghapus kelompok.',
+        'Kelompok belum dapat dihapus. Periksa anggota dan riwayat sesi.',
       );
     }
-    await _client
-        .from('groups')
-        .delete()
-        .eq('id', group.id)
-        .select('id')
-        .single();
   }
 }

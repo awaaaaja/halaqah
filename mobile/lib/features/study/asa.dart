@@ -50,7 +50,9 @@ class AsaPeriod {
 
 AsaPeriod activeAsaPeriod(List<AsaPeriod> periods) {
   final active = periods.where((period) => period.active).toList();
-  if (active.length != 1 || active.single.dates.isEmpty) {
+  if (active.length != 1 ||
+      active.single.dates.isEmpty ||
+      active.single.dates.any((date) => parseDay(date) == null)) {
     throw const SessionIssue(
       'Tetapkan satu periode aktif dengan tanggal melalui Pengaturan ASA.',
     );
@@ -58,12 +60,33 @@ AsaPeriod activeAsaPeriod(List<AsaPeriod> periods) {
   return active.single;
 }
 
+Map<String, Object?> asaCalculationArguments({
+  required String target,
+  required AsaPeriod period,
+  required Map<String, Object?> changes,
+}) {
+  final args = <String, Object?>{'p_user_id': target, 'p_periode': period.code};
+  for (final field in rubrics.keys) {
+    final value = changes[field];
+    if (changes.containsKey(field) &&
+        (value is! int || value < 0 || value > 100)) {
+      throw SessionIssue(
+        '${rubrics[field]} perlu nilai eksplisit 0–100 sebelum dihitung.',
+      );
+    }
+    args['p_$field'] = value;
+  }
+  args['p_catatan_mentor'] = changes['catatan_mentor'];
+  return args;
+}
+
 extension AsaBackend on StudyBackend {
   Future<void> verifyAsa(Profile scope) async {
-    if (!asa)
+    if (!asa) {
       throw const SessionIssue(
         'Penilaian ASA menunggu verifikasi akses server.',
       );
+    }
     await check(scope);
   }
 
@@ -86,7 +109,7 @@ extension AsaBackend on StudyBackend {
     member(scope);
     await verifyAsa(scope);
     final row = await client
-        .from('penilaian_asa')
+        .from('penilaian_user_view')
         .select('kehadiran,amalan_yaumi')
         .eq('user_id', scope.id)
         .eq('periode', period.code)
@@ -111,8 +134,9 @@ extension AsaBackend on StudyBackend {
         .eq('role', 'user')
         .eq('status_akun', 'aktif');
     if (scope.role == Role.mentor) query = query.eq('group_id', scope.groupId!);
-    if (await query.maybeSingle() == null)
+    if (await query.maybeSingle() == null) {
       throw const SessionIssue('Anggota di luar cakupan.');
+    }
     await check(scope);
   }
 
@@ -135,8 +159,9 @@ extension AsaBackend on StudyBackend {
     AsaPeriod period,
     int offset,
   ) async {
-    if (scope.role != Role.operator)
+    if (scope.role != Role.operator) {
       throw const SessionIssue('Ranking khusus Super Admin.');
+    }
     await verifyAsa(scope);
     return client
         .from('penilaian_asa')
@@ -155,35 +180,29 @@ extension AsaBackend on StudyBackend {
     Map<String, dynamic>? original,
     bool compare = false,
   }) async {
-    if (scope.role != Role.mentor)
+    if (scope.role != Role.mentor) {
       throw const SessionIssue('Perhitungan ini tersedia untuk Murabbi.');
-    final current = activeAsaPeriod(await periods(scope));
-    if (current.code != period.code)
-      throw const SessionIssue('Periode aktif telah berubah.');
-    final latest = await rubric(scope, current, target);
-    if (compare && latest?['updated_at'] != original?['updated_at']) {
-      throw const SessionIssue('Nilai berubah. Buka ulang sebelum menyimpan.');
     }
-    final args = <String, Object?>{
-      'p_user_id': target,
-      'p_periode': current.code,
-    };
-    for (final field in rubrics.keys) {
-      final value = changes.containsKey(field)
-          ? changes[field]
-          : latest == null
-          ? 0
-          : latest[field];
-      if (value is! int || value < 0 || value > 100) {
-        throw SessionIssue(
-          '${rubrics[field]} perlu nilai eksplisit 0–100 sebelum dihitung.',
+    final current = activeAsaPeriod(await periods(scope));
+    if (current.id != period.id ||
+        current.revision != period.revision ||
+        current.dates.join(',') != period.dates.join(',')) {
+      throw const SessionIssue('Periode aktif telah berubah.');
+    }
+    if (compare) {
+      final latest = await rubric(scope, current, target);
+      if (latest?['updated_at'] != original?['updated_at']) {
+        throw const SessionIssue(
+          'Nilai berubah. Buka ulang sebelum menyimpan.',
         );
       }
-      args['p_$field'] = value;
     }
-    args['p_catatan_mentor'] =
-        changes['catatan_mentor'] ?? latest?['catatan_mentor'] ?? '';
-    await check(scope);
+    final args = asaCalculationArguments(
+      target: target,
+      period: current,
+      changes: changes,
+    );
+    await _target(scope, target);
     await client.rpc<void>('calculate_penilaian', params: args);
   }
 
@@ -195,8 +214,9 @@ extension AsaBackend on StudyBackend {
     int? year,
     List<String> dates,
   ) async {
-    if (scope.role != Role.operator)
+    if (scope.role != Role.operator) {
       throw const SessionIssue('Pengaturan periode khusus Super Admin.');
+    }
     if (code.isEmpty ||
         name.isEmpty ||
         year == null ||
@@ -229,10 +249,12 @@ extension AsaBackend on StudyBackend {
             'updated_at': DateTime.now().toUtc().toIso8601String(),
           })
           .eq('id', existing.id);
-      if (existing.revision != null)
+      if (existing.revision != null) {
         query = query.eq('updated_at', existing.revision!);
-      if (await query.select('id').maybeSingle() == null)
+      }
+      if (await query.select('id').maybeSingle() == null) {
         throw const SessionIssue('Periode telah berubah. Muat ulang.');
+      }
     }
   }
 
@@ -241,15 +263,16 @@ extension AsaBackend on StudyBackend {
     AsaPeriod period,
     bool value,
   ) async {
-    if (scope.role != Role.operator)
+    if (scope.role != Role.operator) {
       throw const SessionIssue('Pengaturan periode khusus Super Admin.');
-    final current = await periods(scope);
-    if (value &&
-        (period.dates.isEmpty ||
-            current.any((row) => row.id != period.id && row.active))) {
-      throw const SessionIssue(
-        'Nonaktifkan periode lain dan periksa daftar tanggal dahulu.',
+    }
+    await verifyAsa(scope);
+    if (value) {
+      await client.rpc<void>(
+        'set_active_asa_period',
+        params: {'p_id': period.id},
       );
+      return;
     }
     var query = client
         .from('asa_settings')
@@ -258,10 +281,11 @@ extension AsaBackend on StudyBackend {
           'updated_at': DateTime.now().toUtc().toIso8601String(),
         })
         .eq('id', period.id);
-    if (period.revision != null)
+    if (period.revision != null) {
       query = query.eq('updated_at', period.revision!);
-    if (await query.select('id').maybeSingle() == null)
+    }
+    if (await query.select('id').maybeSingle() == null) {
       throw const SessionIssue('Periode telah berubah. Muat ulang.');
-    if (value) activeAsaPeriod(await periods(scope));
+    }
   }
 }

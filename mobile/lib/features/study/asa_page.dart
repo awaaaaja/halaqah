@@ -191,9 +191,10 @@ class _MemberResultState extends State<_MemberResult> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _score,
     builder: (context, snapshot) {
-      if (snapshot.connectionState != ConnectionState.done)
+      if (snapshot.connectionState != ConnectionState.done) {
         return const Center(child: CircularProgressIndicator());
-      if (snapshot.hasError)
+      }
+      if (snapshot.hasError) {
         return TextButton(
           onPressed: () => setState(
             () => _score = widget.backend.memberScore(
@@ -203,9 +204,11 @@ class _MemberResultState extends State<_MemberResult> {
           ),
           child: Text(studyError(snapshot.error!)),
         );
+      }
       final score = snapshot.data;
-      if (score == null)
+      if (score == null) {
         return const ListTile(title: Text('Penilaian belum tersedia.'));
+      }
       return Column(
         children: [
           ListTile(
@@ -235,8 +238,9 @@ class _MentorScores extends StatelessWidget {
         final page = await backend.people(scope, offset: offset);
         rows.addAll(page);
         if (page.length < 25) break;
-        if (rows.length >= 500)
+        if (rows.length >= 500) {
           throw const SessionIssue('Batch melebihi 500 anggota.');
+        }
       }
       if (!context.mounted || rows.isEmpty) return;
       final ok = await showDialog<bool>(
@@ -244,8 +248,24 @@ class _MentorScores extends StatelessWidget {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Hitung ulang ASA?'),
-          content: Text(
-            '${rows.length} anggota · ${period.code}\nKehadiran dan amalan dihitung ulang. Rubrik, Posttest dan catatan diambil dari server. Rubrik untuk peserta baru memakai 0.',
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${rows.length} anggota · ${period.code}'),
+                const SizedBox(height: 12),
+                const Text('Dihitung ulang'),
+                const Text('Kehadiran, Amalan Yaumi, total dan grade.'),
+                const SizedBox(height: 12),
+                const Text('Dipertahankan'),
+                Text('${rubrics.values.join(', ')} dan catatan mentor.'),
+                const SizedBox(height: 12),
+                const Text(
+                  'Rubrik peserta baru memakai 0. Nilai kosong peserta lama tetap kosong.',
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -267,9 +287,10 @@ class _MentorScores extends StatelessWidget {
         ),
       );
     } catch (error) {
-      if (context.mounted)
+      if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(studyError(error))));
+      }
     }
   }
 
@@ -303,7 +324,7 @@ class _MentorScores extends StatelessWidget {
           period,
           row['id'] as String,
         );
-        if (context.mounted)
+        if (context.mounted) {
           await Navigator.push(
             context,
             MaterialPageRoute(
@@ -311,6 +332,7 @@ class _MentorScores extends StatelessWidget {
                   _RubricEditor(backend, scope, period, row, original),
             ),
           );
+        }
       }),
     ),
   );
@@ -356,12 +378,13 @@ class _BatchResultsState extends State<_BatchResults> {
     body: ListView.builder(
       itemCount: widget.people.length + 1,
       itemBuilder: (context, index) {
-        if (index == 0)
+        if (index == 0) {
           return ListTile(
             title: Text(
               '${_results.length}/${widget.people.length} selesai diproses',
             ),
           );
+        }
         final row = widget.people[index - 1];
         return ListTile(
           title: Text(row['nama'] as String),
@@ -486,11 +509,12 @@ class _PeriodSettingsState extends State<_PeriodSettings> {
     } catch (error) {
       if (mounted) setState(() => _error = studyError(error));
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _busy = false;
           _periods = widget.backend.periods(widget.scope);
         });
+      }
     }
   }
 
@@ -537,7 +561,7 @@ class _PeriodSettingsState extends State<_PeriodSettings> {
         ],
       ),
     );
-    if (mounted && accepted == true)
+    if (mounted && accepted == true) {
       await _operate(
         () => widget.backend.savePeriod(
           widget.scope,
@@ -548,6 +572,7 @@ class _PeriodSettingsState extends State<_PeriodSettings> {
           values[3].split(',').map((date) => date.trim()).toList(),
         ),
       );
+    }
   }
 
   @override
@@ -565,15 +590,17 @@ class _PeriodSettingsState extends State<_PeriodSettings> {
     body: FutureBuilder(
       future: _periods,
       builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done)
+        if (snapshot.connectionState != ConnectionState.done) {
           return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError)
+        }
+        if (snapshot.hasError) {
           return Center(
             child: TextButton(
               onPressed: () => _operate(() async {}),
               child: Text(studyError(snapshot.error!)),
             ),
           );
+        }
         final periods = snapshot.requireData;
         String? warning;
         try {

@@ -45,6 +45,28 @@ const worshipFields =
 const privateWorshipFields = '$worshipFields,alasan_berhalangan,catatan_harian';
 
 extension WorshipBackend on StudyBackend {
+  Future<void> verifyWorshipTarget(Profile scope, String owner) async {
+    if (!monitoring ||
+        scope.role == Role.member ||
+        (scope.role == Role.mentor && scope.groupId == null)) {
+      throw const SessionIssue('Monitoring belum tersedia untuk akses ini.');
+    }
+    await check(scope);
+    var target = client
+        .from('profiles')
+        .select('id')
+        .eq('id', owner)
+        .eq('role', 'user')
+        .eq('status_akun', 'aktif');
+    if (scope.role == Role.mentor) {
+      target = target.eq('group_id', scope.groupId!);
+    }
+    if (await target.maybeSingle() == null) {
+      throw const SessionIssue('Anggota di luar cakupan.');
+    }
+    await check(scope);
+  }
+
   Future<List<Map<String, dynamic>>> logs(
     Profile scope,
     DateTime month, {
@@ -52,26 +74,10 @@ extension WorshipBackend on StudyBackend {
   }) async {
     final owner = person ?? scope.id;
     final own = scope.role == Role.member && owner == scope.id;
-    if (!own &&
-        (!monitoring ||
-            person == null ||
-            scope.role == Role.member ||
-            (scope.role == Role.mentor && scope.groupId == null))) {
-      throw const SessionIssue('Monitoring belum tersedia untuk akses ini.');
-    }
-    await check(scope);
-    if (!own) {
-      var target = client
-          .from('profiles')
-          .select('id')
-          .eq('id', owner)
-          .eq('role', 'user')
-          .eq('status_akun', 'aktif');
-      if (scope.role == Role.mentor)
-        target = target.eq('group_id', scope.groupId!);
-      if (await target.maybeSingle() == null)
-        throw const SessionIssue('Anggota di luar cakupan.');
+    if (own) {
       await check(scope);
+    } else {
+      await verifyWorshipTarget(scope, owner);
     }
     return client
         .from('daily_worship_logs')
@@ -110,10 +116,11 @@ extension WorshipBackend on StudyBackend {
         .eq('updated_at', revision)
         .select(privateWorshipFields)
         .maybeSingle();
-    if (row == null)
+    if (row == null) {
       throw const SessionIssue(
         'Catatan berubah di perangkat lain. Muat ulang sebelum menyimpan.',
       );
+    }
     return row;
   }
 }

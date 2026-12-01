@@ -126,8 +126,9 @@ class _NoteEditorState extends State<_NoteEditor> {
                   ? (row['tags'] as List?)?.join(',') ==
                         (entry.value as List).join(',')
                   : row[entry.key] == entry.value,
-            ))
+            )) {
               return;
+            }
             throw const SessionIssue(
               'Simpanan sebelumnya ditemukan. Buka catatan dari daftar sebelum mengubahnya.',
             );
@@ -146,10 +147,11 @@ class _NoteEditorState extends State<_NoteEditor> {
             .eq('updated_at', original['updated_at'] as String)
             .select('id')
             .maybeSingle();
-        if (row == null)
+        if (row == null) {
           throw const SessionIssue(
             'Catatan berubah. Buka ulang untuk melihat salinan terbaru.',
           );
+        }
       }
     });
   }
@@ -200,8 +202,9 @@ class _NoteEditorState extends State<_NoteEditor> {
           .eq('updated_at', widget.original!['updated_at'] as String)
           .select('id')
           .maybeSingle();
-      if (row == null)
+      if (row == null) {
         throw const SessionIssue('Catatan sudah berubah atau tidak tersedia.');
+      }
     });
   }
 
