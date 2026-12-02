@@ -1,0 +1,20 @@
+{
+  "qr": [
+    {
+      "input": "halaqah:tahfidz:v1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "valid": true
+    },
+    {"input": "0123456789abcdef0123456789abcdef", "valid": false},
+    {"input": "halaqah:attendance:v1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "valid": false},
+    {"input": "halaqah:tahfidz:v2:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "valid": false},
+    {"input": "halaqah:tahfidz:v1:01234567", "valid": false}
+  ],
+  "manual": [
+    {"input": " abcd2345 ", "expected": "ABCD2345"},
+    {"input": "ABCD2345", "expected": "ABCD2345"},
+    {"input": "I0O1ABCD", "expected": null},
+    {"input": "ABCD-2345", "expected": null},
+    {"input": "abcd23456", "expected": null},
+    {"input": "ßBCD234", "expected": null}
+  ]
+}

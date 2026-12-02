@@ -1,0 +1,36 @@
+# Sanitasi scope Graphify (docs-tahfidz/SYSTEM-AUDIT.md §1).
+# Aturan di sini hanya menambah pengecualian di atas .gitignore.
+# Jangan indeks data peserta, kredensial, backup, provisioning, seed, atau ekspor.
+
+# Dokumen berisi identitas/akun peserta
+ACCOUNTS.md
+LAPORAN_DATA_ANGGOTA.md
+Kredensial.md
+PLAN_PENILAIAN_ASA.md
+REPORT-ANALISA-SISTEM-ROLE.md
+
+# Data penilaian, provisioning, dan seed operasional
+backup-penilaian.json
+participant-provisioning-report.csv
+participant-provisioning-summary.json
+seed-mentor-kelompok-report.json
+seed-posttest-report.json
+KELOMPOK_ASA_2026_Akhwat.csv
+KELOMPOK_ASA_2026_Ikhwan.csv
+MENTOR_ASA_Mentor Akhwat.csv
+MENTOR_ASA_Mentor Ikhwan.csv
+qr-ASA*.png
+
+# Ekspor dan berkas biner (tidak menghasilkan node; jaga agar tidak terbaca)
+*.csv
+*.xlsx
+*.docx
+*.pdf
+*.zip
+
+# Skill/aset non-aplikasi dan output build
+.opencode/
+dist/
+build/
+.dart_tool/
+coverage/

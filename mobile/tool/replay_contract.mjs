@@ -3,6 +3,12 @@ import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { replayAsa } from './replay_asa.mjs';
+import { replayTahfidz } from './replay_tahfidz.mjs';
+import { replayTahfidzTargets } from './replay_tahfidz_targets.mjs';
+import { replayTahfidzPairing } from './replay_tahfidz_pairing.mjs';
+import { replayTahfidzReview } from './replay_tahfidz_review.mjs';
+import { replayTahfidzExam } from './replay_tahfidz_exam.mjs';
+import { replayTahfidzHistory } from './replay_tahfidz_history.mjs';
 
 if (!process.argv[2]) throw new Error('Provide the path to a temporary @electric-sql/pglite package.');
 const root = process.argv[2];
@@ -37,7 +43,12 @@ try {
         ('ASA-LEGACY-B',2025,ARRAY['2025-06-02'::date],true),
         ('ASA-LEGACY-EMPTY',2025,'{}',true)`);
     }
-    await db.exec(await readFile(new URL(file, migrations), 'utf8'));
+    const migration = await readFile(new URL(file, migrations), 'utf8');
+    if (file === '20261202090000_tahfidz_foundation.sql') {
+      await replayTahfidz(db, migration);
+    } else {
+      await db.exec(migration);
+    }
     if (legacyAsa) {
       const { rows: [legacy] } = await db.query(`SELECT count(*)::int AS retained,
         count(*) FILTER (WHERE is_active)::int AS active FROM asa_settings WHERE periode LIKE 'ASA-LEGACY-%'`);
@@ -163,6 +174,11 @@ try {
   await db.exec('reset role');
   await db.exec("select set_config('request.jwt.claim.sub','',false)");
   console.log('Group contract verified: rollback on invalid mentor, stale assignments, and history-safe group deletion.');
+  await replayTahfidzTargets(db);
+  await replayTahfidzPairing(db);
+  await replayTahfidzReview(db);
+  await replayTahfidzExam(db);
+  await replayTahfidzHistory(db);
   const queries = {
     version: 'show server_version',
     policies: "select tablename, cmd, count(*)::int from pg_policies where schemaname='public' group by tablename,cmd order by tablename,cmd",

@@ -1,0 +1,14 @@
+{
+  "sampleScores": {"tajwid": 85, "fluency": 90, "mad": 80},
+  "sample": [
+    {"surah_no": 2, "ayah_no": 139, "result": "passed"},
+    {"surah_no": 2, "ayah_no": 140, "result": "retry"}
+  ],
+  "boundaries": [
+    {"scores": {"tajwid": 0, "fluency": 0, "mad": 0}, "allPassed": true, "final": 0, "coverage": 100, "passed": false},
+    {"scores": {"tajwid": 74, "fluency": 75, "mad": 75}, "allPassed": true, "final": 74.67, "coverage": 100, "passed": false},
+    {"scores": {"tajwid": 75, "fluency": 75, "mad": 75}, "allPassed": true, "final": 75, "coverage": 100, "passed": true},
+    {"scores": {"tajwid": 100, "fluency": 100, "mad": 100}, "allPassed": true, "final": 100, "coverage": 100, "passed": true},
+    {"scores": {"tajwid": 85, "fluency": 90, "mad": 80}, "allPassed": false, "final": 85, "coverage": 50, "passed": false}
+  ]
+}

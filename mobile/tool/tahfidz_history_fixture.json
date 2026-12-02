@@ -1,0 +1,36 @@
+{
+  "metrics": {
+    "before_void": {"completed_sessions": 3, "distinct_peers": 2, "tested_ayahs": 7, "verified_ayahs": 3},
+    "after_first_void": {"completed_sessions": 2, "distinct_peers": 2, "tested_ayahs": 4, "verified_ayahs": 2},
+    "after_both_voids": {"completed_sessions": 1, "distinct_peers": 1, "tested_ayahs": 2, "verified_ayahs": 1},
+    "after_replacement": {"completed_sessions": 2, "distinct_peers": 1, "tested_ayahs": 3, "verified_ayahs": 2},
+    "after_listener_erasure": {"completed_sessions": 2, "distinct_peers": 0, "tested_ayahs": 3, "verified_ayahs": 2}
+  },
+  "page": {
+    "perspective": "reciter",
+    "items": [
+      {
+        "session_id": "00000000-0000-4000-8000-000000000002",
+        "created_at": "2026-12-01T17:00:00.123456+00:00",
+        "status": "completed",
+        "activity_type": "murajaah",
+        "assessment_mode": "listening",
+        "juz": 1,
+        "surah_no": 2,
+        "ayah_start": 139,
+        "ayah_end": 141,
+        "is_valid_evidence": true,
+        "tested_ayahs": 2,
+        "exam_passed": null,
+        "duration_seconds": 180,
+        "voided_at": null,
+        "replaces_session_id": null,
+        "peer_name": "Penyimak Fixture"
+      }
+    ],
+    "next_cursor": {
+      "created_at": "2026-12-01T17:00:00.123456+00:00",
+      "session_id": "00000000-0000-4000-8000-000000000002"
+    }
+  }
+}
