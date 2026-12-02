@@ -1,11 +1,13 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useTahfidzStore } from '@/stores/tahfidzStore'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useSurahNames } from '@/composables/useSurahNames'
+import { loadQuranSurah } from '@/composables/useQuran'
 import { errorMessage } from '@/lib/tahfidz/errors'
 import { newRequestId } from '@/lib/tahfidz/requestId'
+import { ordinalOf } from '@/lib/tahfidz/quranMeta'
 import {
   formatDateTime, formatNumber, juzLabel, practiceLabel,
 } from '@/lib/tahfidz/format'
@@ -30,8 +32,17 @@ const savingKey = ref('')
 const reveal = ref(true)
 const scrolledToPosition = ref(false)
 const tickets = new Map()
+const content = ref(null)
+const contentState = ref('idle')
+const audioError = ref(false)
+const audio = ref(null)
+const playing = ref(null)
+const repeat = ref(false)
+let contentGeneration = 0
 
 const active = computed(() => target.value?.status === 'active')
+const readerVisible = computed(() =>
+  !loading.value && !error.value && store.featureEnabled && Boolean(target.value))
 const milestones = computed(() => target.value?.milestones || [])
 const milestone = computed(() =>
   milestones.value.find(row => row.id === selectedMilestoneId.value) || milestones.value[0] || null)
@@ -44,6 +55,55 @@ const stateOptions = [
 ]
 
 onMounted(load)
+onBeforeUnmount(() => { contentGeneration += 1; stopAudio() })
+watch(readerVisible, visible => { if (!visible) stopAudio() })
+
+watch(() => milestone.value?.surahNo, number => {
+  stopAudio()
+  void loadContent(number)
+})
+
+const byNumber = computed(() => new Map((content.value?.ayat || []).map(row => [Number(row.nomorAyat), row])))
+
+async function loadContent(number = milestone.value?.surahNo) {
+  const generation = ++contentGeneration
+  content.value = null
+  if (!number) return
+  contentState.value = 'loading'
+  try {
+    const result = await loadQuranSurah(number)
+    if (generation !== contentGeneration) return
+    content.value = result
+    contentState.value = 'ready'
+  } catch {
+    if (generation === contentGeneration) contentState.value = 'failed'
+  }
+}
+
+function audioSource(ayah) {
+  return Object.values(byNumber.value.get(ayah)?.audio || {}).find(value => typeof value === 'string' && value.startsWith('https://'))
+}
+
+function stopAudio() {
+  if (audio.value) {
+    audio.value.pause()
+    audio.value.removeAttribute('src')
+    audio.value.load()
+  }
+  playing.value = null
+}
+
+async function toggleAudio(ayah) {
+  const source = audioSource(ayah)
+  if (!source || !audio.value) return
+  if (playing.value === ayah) { stopAudio(); return }
+  const player = audio.value
+  audioError.value = false
+  player.src = source
+  playing.value = ayah
+  try { await player.play() }
+  catch { if (playing.value === ayah) { stopAudio(); audioError.value = true } }
+}
 
 async function load() {
   loading.value = true
@@ -53,9 +113,11 @@ async function load() {
     if (!store.featureEnabled) return
     target.value = await store.api.getTarget(route.params.id)
     const querySurah = Number(route.query.surah)
-    const preferred = Number.isFinite(querySurah) && querySurah > 0
-      ? milestones.value.find(row => row.surahNo === querySurah)
-      : milestones.value.find(row => row.surahNo === position.value?.surahNo)
+    const preferredSurah = querySurah || position.value?.surahNo
+    const preferredAyah = Number(route.query.start) || position.value?.ayahNo
+    const preferred = milestones.value.find(row => row.surahNo === preferredSurah &&
+      (!preferredAyah || (row.ayahStart <= preferredAyah && row.ayahEnd >= preferredAyah)))
+      || milestones.value.find(row => row.surahNo === preferredSurah)
     selectedMilestoneId.value = preferred?.id || milestones.value[0]?.id || ''
     if (selectedMilestoneId.value) await loadAyahs()
   } catch (e) {
@@ -66,33 +128,36 @@ async function load() {
 }
 
 async function selectMilestone(id) {
-  if (selectedMilestoneId.value === id) return
+  if (selectedMilestoneId.value === id || loadingAyahs.value) return
   selectedMilestoneId.value = id
+  stopAudio()
   scrolledToPosition.value = false
   await loadAyahs()
 }
 
 async function loadAyahs() {
-  if (!milestone.value || loadingAyahs.value) return
+  const range = milestone.value
+  if (!range || loadingAyahs.value) return
   loadingAyahs.value = true
   ayahError.value = ''
   const collected = []
-  let cursor = null
+  let cursor = ordinalOf(range.surahNo, range.ayahStart) - 1 || null
+  const end = ordinalOf(range.surahNo, range.ayahEnd)
   try {
     do {
       const page = await store.api.getTargetProgress({
         targetId: route.params.id,
-        surahNo: milestone.value.surahNo,
+        surahNo: range.surahNo,
         afterOrdinal: cursor,
         limit: 100,
       })
       collected.push(...page.ayahs)
       cursor = page.nextCursor
-    } while (cursor)
+    } while (cursor && cursor < end)
     ayahs.value = collected.filter(row =>
-      row.surahNo === milestone.value.surahNo &&
-      row.ayahNo >= milestone.value.ayahStart &&
-      row.ayahNo <= milestone.value.ayahEnd)
+      row.surahNo === range.surahNo &&
+      row.ayahNo >= range.ayahStart &&
+      row.ayahNo <= range.ayahEnd)
     await nextTick()
     scrollToPosition()
   } catch (e) {
@@ -145,14 +210,14 @@ async function setState(row, state) {
   }
 }
 
-function goSetor() {
+function goSetor(start = milestone.value?.ayahStart, end = milestone.value?.ayahEnd) {
   if (!milestone.value) return
   router.push({
     path: '/tahfidz/setor',
     query: {
       surah: milestone.value.surahNo,
-      start: milestone.value.ayahStart,
-      end: milestone.value.ayahEnd,
+      start,
+      end,
     },
   })
 }
@@ -191,6 +256,7 @@ function readerLink() {
       <section class="mt-4">
         <div class="flex gap-2 overflow-x-auto pb-2 -mx-1 px-1">
           <button v-for="row in milestones" :key="row.id" type="button"
+            :disabled="loadingAyahs"
             class="shrink-0 rounded-xl border px-3 py-2 text-left transition"
             :class="row.id === selectedMilestoneId
               ? 'border-brand-600 bg-brand-50'
@@ -221,7 +287,7 @@ function readerLink() {
               class="px-3 py-2 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50">
               Buka teks
             </a>
-            <button v-if="active" type="button" @click="goSetor"
+            <button v-if="active && store.canPair" type="button" @click="goSetor()"
               class="px-3 py-2 rounded-lg bg-brand-700 text-white text-xs font-semibold">
               Siapkan setoran
             </button>
@@ -229,14 +295,19 @@ function readerLink() {
         </div>
 
         <div class="mt-3 flex items-center justify-between rounded-xl bg-gray-50 px-3 py-2">
-          <p class="text-[11px] text-gray-500">
-            Teks lengkap dibuka di Reader. Integrasi latihan penuh menyusul.
-          </p>
+          <label class="text-xs text-gray-700"><input v-model="repeat" type="checkbox" /> Ulangi audio ayat</label>
           <button type="button" @click="reveal = !reveal"
             class="text-[11px] font-semibold text-brand-700 shrink-0 ml-3">
-            {{ reveal ? 'Sembunyikan status' : 'Tampilkan status' }}
+            {{ reveal ? 'Sembunyikan teks' : 'Tampilkan teks' }}
           </button>
         </div>
+        <audio ref="audio" :loop="repeat" preload="none" @ended="stopAudio" />
+        <p v-if="contentState === 'loading'" role="status" class="mt-3 text-sm">Memuat teks ayat…</p>
+        <p v-if="contentState === 'failed'" class="mt-3 text-sm text-amber-800">
+          Teks dan audio belum tersedia. Status latihan tetap dapat dibuka.
+          <button class="underline" type="button" @click="loadContent()">Coba lagi</button>
+        </p>
+        <p v-if="audioError" role="status" class="mt-3 text-sm text-amber-800">Audio belum dapat diputar.</p>
 
         <p v-if="!active" class="mt-3 text-xs text-amber-700">
           Target sudah diarsipkan. Status latihan hanya dapat dibaca.
@@ -249,7 +320,7 @@ function readerLink() {
 
         <ul v-else class="mt-3 divide-y divide-gray-50">
           <li v-for="row in ayahs" :id="`ayah-${row.surahNo}-${row.ayahNo}`" :key="`${row.surahNo}:${row.ayahNo}`"
-            class="py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg px-1"
+            class="py-3 flex flex-col gap-2 rounded-lg px-2"
             :class="position && position.surahNo === row.surahNo && position.ayahNo === row.ayahNo
               ? 'bg-brand-50/60 ring-1 ring-brand-100'
               : ''">
@@ -261,10 +332,19 @@ function readerLink() {
                 <p class="text-xs font-medium text-gray-800">Ayat {{ row.ayahNo }}</p>
                 <p class="text-[10px] text-gray-400">
                   <span v-if="row.firstVerifiedAt" class="text-emerald-700">Terverifikasi</span>
-                  <span v-else-if="reveal">{{ practiceLabel(row.practiceState) }}</span>
+                  <span v-else>{{ practiceLabel(row.practiceState) }}</span>
                   <span v-if="row.needsRevision" class="text-amber-700"> · perlu ulang</span>
                 </p>
               </div>
+            </div>
+            <p v-if="reveal && byNumber.get(row.ayahNo)?.teksArab" dir="rtl" lang="ar" class="text-right text-2xl leading-loose">
+              {{ byNumber.get(row.ayahNo).teksArab }}
+            </p>
+            <div class="flex flex-wrap gap-3 text-sm text-brand-700">
+              <button v-if="audioSource(row.ayahNo)" type="button" class="min-h-11" @click="toggleAudio(row.ayahNo)">
+                {{ playing === row.ayahNo ? 'Hentikan audio' : 'Putar ayat' }}
+              </button>
+              <button v-if="active && store.canPair" type="button" class="min-h-11" @click="goSetor(row.ayahNo, row.ayahNo)">Setor ayat ini</button>
             </div>
             <div class="flex gap-1.5 flex-1">
               <button v-for="option in stateOptions" :key="option.value" type="button"
@@ -277,7 +357,7 @@ function readerLink() {
                 {{ savingKey === `${row.surahNo}:${row.ayahNo}:${option.value}` ? '...' : option.label }}
               </button>
             </div>
-            <p v-if="reveal && row.lastTestedAt" class="text-[10px] text-gray-400 sm:w-28 shrink-0 sm:text-right">
+            <p v-if="row.lastTestedAt" class="text-[10px] text-gray-400 sm:w-28 shrink-0 sm:text-right">
               Diuji {{ formatDateTime(row.lastTestedAt) }}
             </p>
           </li>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useTahfidzStore } from '@/stores/tahfidzStore'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { errorMessage, isOffline } from '@/lib/tahfidz/errors'
@@ -14,12 +14,37 @@ const loading = ref(true)
 const error = ref('')
 const dashboard = ref(null)
 const pendingSessionId = computed(() => store.pendingSessionId)
+const notes = ref([])
+const alerts = ref([])
+let poller
+let alive = true
+let polling = false
 
 const target = computed(() => dashboard.value?.activeTarget || null)
 const reciter = computed(() => dashboard.value?.activity?.reciter)
 const listener = computed(() => dashboard.value?.activity?.listener)
 
-onMounted(load)
+onMounted(async () => {
+  await load()
+  if (!alive || !store.featureEnabled) return
+  store.api.getMemberNotes().then(rows => { if (alive) notes.value = rows }).catch(() => {})
+  void loadAlerts()
+  poller = setInterval(loadAlerts, 30000)
+})
+onBeforeUnmount(() => { alive = false; clearInterval(poller) })
+
+async function loadAlerts() {
+  if (document.hidden || polling || !store.historyReadable) return
+  polling = true
+  try {
+    const [reciter, listener] = await Promise.all(['reciter','listener'].map(perspective => store.api.listHistory({ perspective })))
+    if (alive) alerts.value = [
+      ...reciter.items.filter(row => row.status === 'reviewed').map(row => ({ id:row.sessionId, label:'Hasil siap diperiksa' })),
+      ...listener.items.filter(row => row.status === 'disputed').map(row => ({ id:row.sessionId, label:'Sesi perlu koreksi' })),
+    ]
+  } catch { /* History remains available for an explicit retry. */ }
+  finally { polling = false }
+}
 
 async function load() {
   loading.value = true
@@ -80,6 +105,11 @@ async function load() {
       @action="load" />
 
     <template v-else-if="dashboard">
+      <section v-if="notes.length || alerts.length" class="mb-4 rounded-xl border bg-white p-4">
+        <RouterLink v-for="item in alerts" :key="item.id" :to="`/tahfidz/sesi/${item.id}`" class="block py-2 text-brand-700">{{ item.label }}</RouterLink>
+        <h2 v-if="notes.length" class="font-semibold">Catatan Murabbi</h2>
+        <p v-for="item in notes" :key="item.id" class="whitespace-pre-wrap py-2 text-sm">{{ item.body }}</p>
+      </section>
       <router-link v-if="pendingSessionId" :to="`/tahfidz/sesi/${pendingSessionId}`"
         class="mb-4 flex items-center gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/70 px-4 py-3 hover:bg-indigo-50 transition">
         <span class="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">

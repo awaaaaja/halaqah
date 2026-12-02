@@ -96,6 +96,11 @@ function chooseInitialMilestone() {
       target.value.position.ayahNo <= row.ayahEnd)
   }
   selectMilestone((match || milestones.value[0]).id, queryStart)
+  const preferredEnd = Number(route.query.end)
+  if (milestone.value && Number.isInteger(preferredEnd) &&
+      preferredEnd >= ayahStart.value && preferredEnd <= milestone.value.ayahEnd) {
+    ayahEnd.value = preferredEnd
+  }
 }
 
 function selectMilestone(id, preferredStart = null) {

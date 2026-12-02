@@ -30,7 +30,7 @@ for (const count of SURAH_AYAH_COUNTS) {
 }
 const TOTAL_ORDINALS = running
 
-function ordinalOf(surahNo, ayahNo) {
+export function ordinalOf(surahNo, ayahNo) {
   return surahStartOrdinal[surahNo - 1] + ayahNo
 }
 
@@ -53,9 +53,9 @@ export function planTargetMilestones(juzSelection) {
 
   const milestones = []
   let sequence = 0
-  juz.forEach((juzNo, index) => {
+  juz.forEach(juzNo => {
     const start = JUZ_STARTS[juzNo - 1]
-    const next = JUZ_STARTS[index + 1]
+    const next = JUZ_STARTS[juzNo]
     const firstOrdinal = ordinalOf(start[1], start[2])
     const lastOrdinal = next ? ordinalOf(next[1], next[2]) - 1 : TOTAL_ORDINALS
 

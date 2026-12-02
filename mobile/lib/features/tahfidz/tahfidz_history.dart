@@ -4,6 +4,7 @@ typedef TahfidzHistoryEntry = ({
   String status,
   bool isValidEvidence,
   int? testedAyahs,
+  String? peerName,
 });
 
 class TahfidzHistoryPage {
@@ -70,6 +71,9 @@ class TahfidzHistoryPage {
         status: row['status'] as String,
         isValidEvidence: valid,
         testedAyahs: tested as int?,
+        peerName: row['peer_name'] is String
+            ? row['peer_name'] as String
+            : null,
       ));
     }
     final nextCursor = _key(value['next_cursor']);

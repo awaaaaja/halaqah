@@ -1,0 +1,10 @@
+{
+  "items": [
+    {"created_at":"2026-12-01T17:00:00.123456Z","member_name":"Anggota Sintetis","activity":"ikhtibar","mode":"exam","status":"completed","tested_ayahs":2,"score":85,"comment":"not for export","qr_payload":"not for export"},
+    {"created_at":"2026-12-01T16:59:59Z","member_name":"Anggota Sintetis","activity":"murajaah","mode":"listening","status":"voided","tested_ayahs":null,"score":null}
+  ],
+  "rows": [
+    ["2026-12-02 00:00","Anggota Sintetis","ikhtibar","exam","completed",2,85],
+    ["2026-12-01 23:59","Anggota Sintetis","murajaah","listening","voided",null,null]
+  ]
+}

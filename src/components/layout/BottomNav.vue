@@ -28,12 +28,12 @@ async function loadPendingCount() {
 
 onMounted(() => {
   loadPendingCount()
-  if (role.value === 'user') tahfidzStore.ensureCapabilities().catch(() => {})
+  if (['user', 'admin'].includes(role.value)) tahfidzStore.ensureCapabilities().catch(() => {})
 })
 watch(role, value => {
   loadPendingCount()
-  if (value === 'user') tahfidzStore.ensureCapabilities().catch(() => {})
-  else tahfidzStore.reset()
+  tahfidzStore.reset()
+  if (['user', 'admin'].includes(value)) tahfidzStore.ensureCapabilities().catch(() => {})
 })
 
 const icons = {
@@ -85,6 +85,9 @@ const menuMap = {
 
 const menu = computed(() => {
   const base = menuMap[role.value] || []
+  if (role.value === 'super_admin' || (role.value === 'admin' && tahfidzStore.canMonitor)) {
+    return [...base, { label: 'Tahfidz', icon: icons.quran, route: '/monitoring-tahfidz' }]
+  }
   if (role.value !== 'user' || !tahfidzStore.featureEnabled) return base
   const items = [...base]
   items.splice(items.length - 1, 0, { label: 'Hafalan', icon: icons.quran, route: '/tahfidz' })

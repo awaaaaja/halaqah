@@ -11,6 +11,11 @@ val releaseSigning = listOf(
     "HALAQAH_ANDROID_KEY_PASSWORD",
 ).associateWith { providers.environmentVariable(it) }
 
+// Keep APK compression in sync with the manifest's native extraction setting.
+val compactStagingApk = providers.environmentVariable("HALAQAH_COMPACT_STAGING_APK")
+    .map { it.equals("true", ignoreCase = true) }
+    .orElse(false)
+
 android {
     namespace = "id.halaqah.halaqah_mobile"
     compileSdk = flutter.compileSdkVersion
@@ -37,6 +42,12 @@ android {
     }
 
     buildFeatures { resValues = true }
+
+    if (compactStagingApk.get() &&
+        gradle.startParameter.taskNames.any { it.substringAfterLast(':') == "assembleStagingRelease" }
+    ) {
+        packaging.jniLibs.useLegacyPackaging = true
+    }
 
     val productionSigning = signingConfigs.create("production") {
         storeFile = releaseSigning.getValue("HALAQAH_ANDROID_KEYSTORE").orNull

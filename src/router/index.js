@@ -134,16 +134,28 @@ const routes = [
     meta: { requiresAuth: true, role: 'user' }
   },
   {
+    path: '/monitoring-tahfidz/pengaturan',
+    name: 'TahfidzAdmin',
+    component: () => import('@/views/tahfidz/TahfidzAdminView.vue'),
+    meta: { requiresAuth: true, role: 'super_admin' }
+  },
+  {
+    path: '/monitoring-tahfidz',
+    name: 'TahfidzMonitor',
+    component: () => import('@/views/tahfidz/TahfidzMonitorView.vue'),
+    meta: { requiresAuth: true, role: ['admin', 'super_admin'] }
+  },
+  {
     path: '/tahfidz/simak',
     name: 'TahfidzSimak',
     component: () => import('@/views/user/tahfidz/TahfidzSimakView.vue'),
-    meta: { requiresAuth: true, role: 'user' }
+    meta: { requiresAuth: true, role: ['user', 'admin'] }
   },
   {
     path: '/tahfidz/sesi/:id',
     name: 'TahfidzSession',
     component: () => import('@/views/user/tahfidz/TahfidzSessionView.vue'),
-    meta: { requiresAuth: true, role: 'user' }
+    meta: { requiresAuth: true, role: ['user', 'admin'] }
   },
   {
     path: '/tahfidz/riwayat',

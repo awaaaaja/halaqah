@@ -11,6 +11,7 @@ import 'features/attendance/supabase_attendance_repository.dart';
 import 'features/operations/operations.dart';
 import 'features/operations/supabase_operations_repository.dart';
 import 'features/study/study.dart';
+import 'features/tahfidz/tahfidz_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -37,6 +38,9 @@ Future<void> main() async {
       ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(repository),
+          tahfidzRepositoryProvider.overrideWithValue(
+            SupabaseTahfidzRepository(Supabase.instance.client),
+          ),
           studyProvider.overrideWithValue(
             StudyBackend(
               Supabase.instance.client,

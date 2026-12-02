@@ -2,6 +2,37 @@ import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
 
 const API_BASE = 'https://equran.id/api/v2'
+const detailCache = new Map()
+const detailRequests = new Map()
+const detailFreshness = 24 * 60 * 60 * 1000
+
+export async function loadQuranSurah(number) {
+  if (!Number.isInteger(number) || number < 1 || number > 114) throw new RangeError('Nomor surat tidak valid.')
+  const cached = detailCache.get(number)
+  if (cached && Date.now() - cached.at < detailFreshness) return cached.data
+  if (!detailRequests.has(number)) {
+    const request = (async () => {
+      try {
+        const response = await fetch(`${API_BASE}/surat/${number}`, { signal: AbortSignal.timeout(7000) })
+        if (!response.ok) throw new Error('Konten surat tidak tersedia.')
+        const { data } = await response.json()
+        if (Number(data?.nomor) !== number || !Array.isArray(data?.ayat) || !data.ayat.length) {
+          throw new Error('Konten surat tidak tersedia.')
+        }
+        if (detailCache.size >= 8) detailCache.delete(detailCache.keys().next().value)
+        detailCache.set(number, { data, at: Date.now() })
+        return data
+      } catch (error) {
+        if (cached) return cached.data
+        throw error
+      } finally {
+        detailRequests.delete(number)
+      }
+    })()
+    detailRequests.set(number, request)
+  }
+  return detailRequests.get(number)
+}
 
 export function useQuran() {
   const daftarSurat = ref([])
@@ -29,9 +60,7 @@ export function useQuran() {
     error.value = null
     detailSurat.value = null
     try {
-      const res = await fetch(`${API_BASE}/surat/${nomor}`)
-      const json = await res.json()
-      detailSurat.value = json.data || null
+      detailSurat.value = await loadQuranSurah(Number(nomor))
     } catch (e) {
       error.value = e.message
     } finally {

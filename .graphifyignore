@@ -10,6 +10,9 @@ PLAN_PENILAIAN_ASA.md
 REPORT-ANALISA-SISTEM-ROLE.md
 
 # Data penilaian, provisioning, dan seed operasional
+supabase/seed.sql
+scripts/seed-mentor-kelompok.js
+scripts/seed-posttest-asa.js
 backup-penilaian.json
 participant-provisioning-report.csv
 participant-provisioning-summary.json

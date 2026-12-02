@@ -20,6 +20,39 @@ export function createTahfidzApi(client) {
   }
 
   return {
+    monitor({ group = null, subject = null, session = null, from = null, until = null,
+      view = 'members', after = null, limit = 25, mode = null, activity = null } = {}) {
+      return rpc('tahfidz_monitor_v1', { p_group_id: group, p_subject_id: subject, p_session_id: session,
+        p_from: from, p_until: until, p_view: view, p_after: after, p_limit: limit, p_mode: mode, p_activity: activity })
+    },
+    saveMentorNote(subject, body, visible, requestId) {
+      return rpc('tahfidz_save_mentor_note_v1', { p_subject_id: subject, p_body: body,
+        p_visible_to_member: visible, p_request_id: requestId })
+    },
+    getMemberNotes() { return rpc('tahfidz_get_member_notes_v1') },
+    getAdminSettings(after = null) { return rpc('tahfidz_get_admin_settings_v1', { p_after: after }) },
+    setConfig(config, requestId) {
+      return rpc('tahfidz_set_config_v1', { p_enabled: config.enabled, p_pairing_enabled: config.pairing_enabled,
+        p_exam_enabled: config.exam_enabled, p_pilot_only: config.pilot_only,
+        p_allow_mentor_assignments: config.mentor_exam_assignment_enabled, p_pilot_ids: config.pilot_ids,
+        p_expected_updated_at: config.updated_at, p_request_id: requestId })
+    },
+    createRubric({ tajwid, fluency, mad, passing, coverage }, requestId) {
+      return rpc('tahfidz_create_rubric_v1', { p_tajwid_weight: tajwid, p_fluency_weight: fluency,
+        p_mad_weight: mad, p_passing_score: passing, p_min_coverage_pct: coverage, p_request_id: requestId })
+    },
+    voidEvidence(row, reason, requestId) {
+      return rpc('tahfidz_void_session_v1', { p_session_id: row.id, p_expected_revision: row.revision,
+        p_reason: reason, p_request_id: requestId })
+    },
+    report({ group, from, until, mode, activity }) {
+      return rpc('tahfidz_report_v1', { p_group_id: group, p_from: from, p_until: until,
+        p_mode: mode, p_activity: activity })
+    },
+    analytics() { return rpc('tahfidz_analytics_v1') },
+    setExaminer(id, group, enabled, requestId) {
+      return rpc('tahfidz_set_examiner_v1', { p_examiner_id: id, p_group_id: group, p_enabled: enabled, p_request_id: requestId })
+    },
     async getCapabilities() {
       return parseCapabilities(await rpc('tahfidz_get_capabilities_v1'))
     },

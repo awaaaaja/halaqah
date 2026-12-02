@@ -1,5 +1,7 @@
 const MESSAGES = {
   FEATURE_DISABLED: 'Fitur Tahfidz belum diaktifkan untuk kelompok Anda.',
+  REPORT_FILTER_REQUIRED: 'Persempit filter tanggal atau kelompok untuk ekspor maksimal 1.000 sesi.',
+  INVALID_CONFIG: 'Periksa kombinasi flag Tahfidz, pairing, dan ujian.',
   AUTH_REQUIRED: 'Sesi Anda berakhir. Silakan masuk kembali.',
   ACCOUNT_INACTIVE: 'Akun Anda belum aktif. Hubungi pembina kelompok.',
   FORBIDDEN: 'Anda tidak memiliki akses untuk tindakan ini.',

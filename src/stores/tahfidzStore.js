@@ -23,6 +23,7 @@ export const useTahfidzStore = defineStore('tahfidz', () => {
   const featureEnabled = computed(() => capabilities.value?.enabled === true)
   const canTarget = computed(() => capabilities.value?.canTarget === true)
   const canPair = computed(() => capabilities.value?.canPair === true)
+  const canMonitor = computed(() => capabilities.value?.canMonitor === true)
   const canExam = computed(() => capabilities.value?.canExam === true)
   const historyReadable = computed(() => capabilities.value?.historyReadable === true)
 
@@ -76,6 +77,7 @@ export const useTahfidzStore = defineStore('tahfidz', () => {
     featureEnabled,
     canTarget,
     canPair,
+    canMonitor,
     canExam,
     historyReadable,
     pendingSessionId,

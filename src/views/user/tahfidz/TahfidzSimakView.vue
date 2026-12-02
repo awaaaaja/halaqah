@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useQrScanner } from '@/composables/useQrScanner'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useTahfidzStore } from '@/stores/tahfidzStore'
+import { useAuthStore } from '@/stores/authStore'
 import { errorMessage, toTahfidzError } from '@/lib/tahfidz/errors'
 import { newRequestId } from '@/lib/tahfidz/requestId'
 import { normalizeTahfidzManualCode, parseTahfidzPairingQr } from '@/lib/tahfidz/pairingCode'
@@ -12,6 +13,7 @@ import TahfidzState from '@/components/tahfidz/TahfidzState.vue'
 
 const router = useRouter()
 const store = useTahfidzStore()
+const auth = useAuthStore()
 const { online } = useOnlineStatus()
 const { isScanning, error: cameraError, startScanner, stopScanner, toggleCamera } = useQrScanner()
 
@@ -91,7 +93,7 @@ async function claim({ qrToken = null, manualCode: code = null }, keyValue) {
 <template>
   <div>
     <TahfidzHeader title="Simak Setoran" subtitle="Pindai QR Tahfidz atau masukkan kode manual dari penyetor."
-      back="/tahfidz" />
+      :back="auth.profile?.role === 'admin' ? '/monitoring-tahfidz' : '/tahfidz'" />
 
     <div v-if="!online" class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800">
       Offline: pairing tidak dapat diproses. Tunggu koneksi pulih lalu coba lagi.

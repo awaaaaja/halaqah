@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useTahfidzStore } from '@/stores/tahfidzStore'
+import { useAuthStore } from '@/stores/authStore'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { useSurahNames } from '@/composables/useSurahNames'
 import { errorMessage, toTahfidzError } from '@/lib/tahfidz/errors'
@@ -18,6 +19,8 @@ import PairingPanel from '@/components/tahfidz/PairingPanel.vue'
 
 const route = useRoute()
 const store = useTahfidzStore()
+const auth = useAuthStore()
+const mentor = computed(() => auth.profile?.role === 'admin')
 const { online } = useOnlineStatus()
 const { surahName } = useSurahNames()
 
@@ -87,7 +90,7 @@ async function load() {
   try {
     await store.ensureCapabilities()
     if (!store.featureEnabled) return
-    session.value = await store.api.getSession(route.params.id)
+    session.value = await getAllowedSession()
     store.rememberPendingSession(terminal.value ? null : session.value.sessionId)
     initializeOutcomes()
     startPolling()
@@ -96,6 +99,16 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+async function getAllowedSession() {
+  const snapshot = await store.api.getSession(route.params.id)
+  if (mentor.value && snapshot.perspective !== 'listener') {
+    session.value = null
+    stopPolling()
+    throw new Error('FORBIDDEN')
+  }
+  return snapshot
 }
 
 function initializeOutcomes(force = false) {
@@ -124,7 +137,7 @@ async function refresh(silent = true) {
   if (refreshing.value) return
   refreshing.value = true
   try {
-    const latest = await store.api.getSession(route.params.id)
+    const latest = await getAllowedSession()
     const statusChanged = latest.status !== session.value?.status
     session.value = latest
     if (statusChanged) initializeOutcomes(true)
@@ -309,7 +322,7 @@ function contractNotice() {
 <template>
   <div>
     <TahfidzHeader title="Sesi Setoran" :subtitle="session ? `${activityLabel(session.activityType)} · ${modeLabel(session.assessmentMode)}` : 'Memuat sesi...'"
-      back="/tahfidz" back-label="Tahfidz" />
+      :back="mentor ? '/monitoring-tahfidz' : '/tahfidz'" back-label="Tahfidz" />
 
     <div v-if="!online" class="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-800">
       Offline: status terakhir tetap terlihat. Konfirmasi, review, dan penerimaan memerlukan koneksi.

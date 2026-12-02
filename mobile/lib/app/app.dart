@@ -17,6 +17,9 @@ import '../features/study/notes_page.dart';
 import '../features/study/quran_page.dart';
 import '../features/study/study.dart';
 import '../features/study/worship_page.dart';
+import '../features/tahfidz/tahfidz_repository.dart';
+import '../features/tahfidz/tahfidz_route.dart';
+import '../features/tahfidz/tahfidz_widgets.dart';
 import 'theme.dart';
 
 class HalaqahApp extends ConsumerStatefulWidget {
@@ -38,17 +41,45 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
   late final SessionController _session;
   late final GoRouter _router;
   late final AppLifecycleListener _lifecycle;
+  Uri? _initialTahfidzLink;
 
   @override
   void initState() {
     super.initState();
     _session = ref.read(sessionProvider);
-    _lifecycle = AppLifecycleListener(onResume: _session.review);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        _session.review();
+        final profile = _session.profile;
+        if (profile != null && profile.role != Role.operator) {
+          ref.invalidate(
+            tahfidzCapabilityProvider((
+              id: profile.id,
+              groupId: profile.groupId,
+            )),
+          );
+        }
+      },
+    );
     _router = GoRouter(
       initialLocation: widget.initialLocation,
       refreshListenable: _session,
       redirect: (_, state) {
         final path = state.uri.path;
+        if (_session.phase == SessionPhase.checking &&
+            Role.values.any((role) => _isTahfidzPath(path, role))) {
+          _initialTahfidzLink = state.uri;
+        }
+        if (_session.phase != SessionPhase.checking) {
+          final initialLink = _initialTahfidzLink;
+          _initialTahfidzLink = null;
+          if (initialLink != null &&
+              _session.phase == SessionPhase.active &&
+              _isTahfidzPath(initialLink.path, _session.profile!.role) &&
+              path == '/') {
+            return initialLink.toString();
+          }
+        }
         final target = switch (_session.phase) {
           SessionPhase.checking => '/',
           SessionPhase.signedOut =>
@@ -111,6 +142,21 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
                   path: section.$1,
                   builder: (_, _) => _studyPage(role, section.$1),
                 ),
+              GoRoute(
+                path: 'hafalan',
+                builder: (_, _) => _tahfidzPage(role, '', const {}),
+                routes: [
+                  for (final section in _tahfidzSections(role))
+                    GoRoute(
+                      path: section,
+                      builder: (_, state) => _tahfidzPage(
+                        role,
+                        section,
+                        state.uri.queryParameters,
+                      ),
+                    ),
+                ],
+              ),
             ],
           ),
       ],
@@ -212,6 +258,7 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
   );
 
   String _activeDestination(String path, Role role) {
+    if (_isTahfidzPath(path, role)) return path;
     final routes = [
       'profil',
       ..._attendanceRoutes(role),
@@ -222,6 +269,45 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
         ? path
         : role.home;
   }
+
+  List<String> _tahfidzSections(Role role) => switch (role) {
+    Role.member => tahfidzSections,
+    Role.mentor => const ['simak', 'sesi'],
+    Role.operator => const ['pengaturan'],
+  };
+
+  bool _isTahfidzPath(String path, Role role) =>
+      path == '${role.home}/hafalan' ||
+      _tahfidzSections(role)
+          .any((section) => path == '${role.home}/hafalan/$section');
+
+  Widget _tahfidzPage(Role role, String section, Map<String, String> query) =>
+      ListenableBuilder(
+        listenable: _session,
+        builder: (_, _) {
+          final profile = _session.profile;
+          if (_session.phase != SessionPhase.active ||
+              profile == null ||
+              profile.role != role) {
+            return const SizedBox.shrink();
+          }
+          return TahfidzRoute(
+            (id: profile.id, groupId: profile.groupId),
+            section,
+            query,
+            role: role,
+            key: ValueKey((
+              profile.id,
+              profile.groupId,
+              section,
+              query['id'],
+              query['surah'],
+              query['start'],
+              query['end'],
+            )),
+          );
+        },
+      );
 
   Widget _attendancePage(Role role, String section) => ListenableBuilder(
     listenable: _session,
@@ -463,6 +549,10 @@ class RoleShell extends StatelessWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('${profile.role.home}/$route'),
                 ),
+              TahfidzEntry((
+                id: profile.id,
+                groupId: profile.groupId,
+              ), role: profile.role),
             ],
           );
     return Scaffold(

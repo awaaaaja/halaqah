@@ -9,6 +9,9 @@ import { replayTahfidzPairing } from './replay_tahfidz_pairing.mjs';
 import { replayTahfidzReview } from './replay_tahfidz_review.mjs';
 import { replayTahfidzExam } from './replay_tahfidz_exam.mjs';
 import { replayTahfidzHistory } from './replay_tahfidz_history.mjs';
+import { replayTahfidzStaff } from './replay_tahfidz_staff.mjs';
+import { replayTahfidzRegression } from './replay_tahfidz_regression.mjs';
+import { replayTahfidzRelease } from './replay_tahfidz_release.mjs';
 
 if (!process.argv[2]) throw new Error('Provide the path to a temporary @electric-sql/pglite package.');
 const root = process.argv[2];
@@ -35,6 +38,7 @@ try {
   `);
 
   const files = (await readdir(migrations)).filter(name => name.endsWith('.sql')).sort();
+  let hardeningMigration = '';
   for (const file of files) {
     const legacyAsa = file === '20261201090000_harden_asa_and_worship.sql';
     if (legacyAsa) {
@@ -44,6 +48,7 @@ try {
         ('ASA-LEGACY-EMPTY',2025,'{}',true)`);
     }
     const migration = await readFile(new URL(file, migrations), 'utf8');
+    if (file === '20261202180000_harden_baseline_definer_search_path.sql') hardeningMigration = migration;
     if (file === '20261202090000_tahfidz_foundation.sql') {
       await replayTahfidz(db, migration);
     } else {
@@ -179,6 +184,17 @@ try {
   await replayTahfidzReview(db);
   await replayTahfidzExam(db);
   await replayTahfidzHistory(db);
+  await replayTahfidzStaff(db);
+  if (process.argv.includes('--clients')) {
+    const { replayTahfidzClients } = await import('./replay_tahfidz_clients.mjs');
+    await replayTahfidzClients(db);
+  }
+  const baselineMigrations = files.filter(file => !file.startsWith('20261202')).length;
+  assert.equal(baselineMigrations, 23, 'baseline migration count changed');
+  assert.equal(files.length - baselineMigrations, 10, 'additive Tahfidz migration count changed');
+  await replayTahfidzRegression(db, { migrationCount: files.length });
+  await replayTahfidzRelease(db, { hardeningMigration });
+  console.log('Tahfidz release rehearsal verified: flags-off baseline, kill switch during an in-flight session, read-only history, re-enable/resume, and idempotent hardening forward-fix.');
   const queries = {
     version: 'show server_version',
     policies: "select tablename, cmd, count(*)::int from pg_policies where schemaname='public' group by tablename,cmd order by tablename,cmd",
@@ -195,7 +211,7 @@ try {
   };
   const catalog = {};
   for (const [name, query] of Object.entries(queries)) catalog[name] = (await db.query(query)).rows;
-  console.log(JSON.stringify({ migrationCount: files.length, grants, ...catalog }, null, 2));
+  console.log(JSON.stringify({ migrationCount: files.length, baselineMigrations, grants, ...catalog }, null, 2));
 } finally {
   await db.close();
 }
