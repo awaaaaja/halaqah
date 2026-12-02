@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { useTahfidzStore } from '@/stores/tahfidzStore'
 
 export const useAuthStore = defineStore('auth', () => {
   const user = ref(null)
@@ -97,6 +98,7 @@ export const useAuthStore = defineStore('auth', () => {
     await supabase.auth.signOut()
     user.value = null
     profile.value = null
+    useTahfidzStore().reset()
   }
 
   return {

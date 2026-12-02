@@ -104,6 +104,54 @@ const routes = [
     meta: { requiresAuth: true, role: 'user' }
   },
   {
+    path: '/tahfidz',
+    name: 'TahfidzDashboard',
+    component: () => import('@/views/user/tahfidz/TahfidzDashboardView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
+    path: '/tahfidz/target',
+    name: 'TahfidzTarget',
+    component: () => import('@/views/user/tahfidz/TahfidzTargetView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
+    path: '/tahfidz/target/:id',
+    name: 'TahfidzTargetDetail',
+    component: () => import('@/views/user/tahfidz/TahfidzTargetDetailView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
+    path: '/tahfidz/menghafal/:id',
+    name: 'TahfidzMemorization',
+    component: () => import('@/views/user/tahfidz/TahfidzMemorizationView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
+    path: '/tahfidz/setor',
+    name: 'TahfidzSetor',
+    component: () => import('@/views/user/tahfidz/TahfidzSetorView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
+    path: '/tahfidz/simak',
+    name: 'TahfidzSimak',
+    component: () => import('@/views/user/tahfidz/TahfidzSimakView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
+    path: '/tahfidz/sesi/:id',
+    name: 'TahfidzSession',
+    component: () => import('@/views/user/tahfidz/TahfidzSessionView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
+    path: '/tahfidz/riwayat',
+    name: 'TahfidzHistory',
+    component: () => import('@/views/user/tahfidz/TahfidzHistoryView.vue'),
+    meta: { requiresAuth: true, role: 'user' }
+  },
+  {
     path: '/beranda',
     name: 'Beranda',
     component: () => import('@/views/admin/BerandaView.vue'),

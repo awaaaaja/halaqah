@@ -3,12 +3,14 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { useAppStore } from '@/stores/appStore'
+import { useTahfidzStore } from '@/stores/tahfidzStore'
 import { supabase } from '@/lib/supabase'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const appStore = useAppStore()
+const tahfidzStore = useTahfidzStore()
 
 const role = computed(() => authStore.profile?.role)
 const profile = computed(() => authStore.profile)
@@ -24,8 +26,15 @@ async function loadPendingCount() {
   pendingCount.value = count || 0
 }
 
-onMounted(loadPendingCount)
-watch(role, loadPendingCount)
+onMounted(() => {
+  loadPendingCount()
+  if (role.value === 'user') tahfidzStore.ensureCapabilities().catch(() => {})
+})
+watch(role, value => {
+  loadPendingCount()
+  if (value === 'user') tahfidzStore.ensureCapabilities().catch(() => {})
+  else tahfidzStore.reset()
+})
 
 const icons = {
   dashboard: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6',
@@ -74,7 +83,13 @@ const menuMap = {
   ]
 }
 
-const menu = computed(() => menuMap[role.value] || [])
+const menu = computed(() => {
+  const base = menuMap[role.value] || []
+  if (role.value !== 'user' || !tahfidzStore.featureEnabled) return base
+  const items = [...base]
+  items.splice(items.length - 1, 0, { label: 'Hafalan', icon: icons.quran, route: '/tahfidz' })
+  return items
+})
 
 function isActive(itemRoute) {
   const nameMap = {
@@ -107,7 +122,7 @@ async function handleLogout() {
         v-for="item in menu"
         :key="item.route"
         :to="item.route"
-        class="relative flex flex-col items-center py-2 px-3 min-w-0 transition-all duration-150"
+        class="relative flex flex-1 basis-0 flex-col items-center py-2 px-0.5 sm:px-2 min-w-0 transition-all duration-150"
         :class="isActive(item.route)
           ? 'text-brand-700'
           : 'text-gray-400 hover:text-gray-600'"
@@ -130,7 +145,7 @@ async function handleLogout() {
 
       <!-- Logout button on mobile -->
       <button @click="showLogoutConfirm = true"
-        class="flex flex-col items-center py-2 px-3 text-gray-400 hover:text-red-500 transition-all duration-150">
+        class="flex flex-1 basis-0 flex-col items-center py-2 px-0.5 sm:px-2 text-gray-400 hover:text-red-500 transition-all duration-150">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" :d="icons.logout" />
         </svg>
