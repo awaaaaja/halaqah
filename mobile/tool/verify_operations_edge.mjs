@@ -14,12 +14,16 @@ const rows = {
 };
 let failProfile = false;
 let failCleanup = false;
+let createdAuthOptions;
 const client = {
   auth: {
     getUser: async jwt => jwt === 'original-fixture-token' ? { data: { user: { id: caller } } }
       : { data: { user: null }, error: { message: 'fixture failure' } },
     admin: {
-      createUser: async () => ({ data: { user: { id: target } } }),
+      createUser: async options => {
+        createdAuthOptions = options;
+        return { data: { user: { id: target } } };
+      },
       deleteUser: async () => failCleanup ? { error: {} } : { error: null },
     },
   },
@@ -66,10 +70,13 @@ assert.equal(rows[target].group_id, null);
 const result = await valid.json();
 assert.deepEqual(Object.keys(result.profile).sort(), ['group_id', 'id', 'role', 'status_akun']);
 assert.equal((await invoke({ ...detach, user_id: caller, role: 'user' })).status, 409);
-failProfile = true;
 const create = { _action: 'create', nama: 'Synthetic', email: 'user@example.invalid',
   role: 'user', password: 'fixture-only-123' };
+assert.equal((await invoke(create)).status, 200);
+assert.equal(createdAuthOptions?.email_confirm, true);
+assert.equal(rows[target].status_akun, 'aktif');
+failProfile = true;
 assert.equal((await invoke(create)).status, 400);
 failCleanup = true;
 assert.equal((await invoke(create)).status, 503);
-console.log('Edge verified missing/wrong-role JWT, inactive caller with original JWT, explicit detach, minimal projection and provisioning rollback outcomes.');
+console.log('Edge verified caller authorization, explicit detach, minimal projection, active account creation without a confirmation email, and provisioning rollback outcomes.');
