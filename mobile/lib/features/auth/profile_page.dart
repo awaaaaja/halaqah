@@ -9,11 +9,13 @@ class ProfilePage extends StatefulWidget {
     required this.profile,
     required this.session,
     required this.allowEmailChange,
+    this.shortcuts = const [],
   });
 
   final Profile profile;
   final SessionController session;
   final bool allowEmailChange;
+  final List<Widget> shortcuts;
 
   @override
   State<ProfilePage> createState() => _ProfilePageState();
@@ -116,6 +118,7 @@ class _ProfilePageState extends State<ProfilePage> {
               onPressed: _busy ? null : () => _securityDialog(true),
               child: const Text('Ubah email'),
             ),
+          ...widget.shortcuts,
           TextButton(
             onPressed: _busy ? null : widget.session.logout,
             child: const Text('Keluar'),

@@ -32,3 +32,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/report_fonts/
+    - assets/brand/logo-halaqah.png
+    - assets/brand/OFL-Outfit.txt
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/brand/Outfit.ttf

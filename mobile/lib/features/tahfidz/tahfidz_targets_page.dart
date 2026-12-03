@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/brand.dart';
+import '../../app/theme.dart';
 import 'tahfidz_capabilities.dart';
 import 'tahfidz_controller.dart';
 import 'tahfidz_models.dart';
@@ -254,6 +256,7 @@ class _TahfidzTargetsPageState extends State<TahfidzTargetsPage> {
       'p_target_date': _date == null ? null : tahfidzDate(_date!),
     });
     if (mounted && result != null) {
+      showHalaqahNotice(context, 'Target hafalan tersimpan.');
       _juz.clear();
       await _load();
     }
@@ -329,13 +332,218 @@ class _TahfidzTargetsPageState extends State<TahfidzTargetsPage> {
   List<Widget> _home() {
     final cap = widget.capabilities;
     final data = _dashboard;
+    final target = _target;
+    final actions = <(String, IconData, String)>[
+      if (cap.canTarget) ('Target hafalan', Icons.flag_outlined, 'target'),
+      if (cap.canPair && target != null)
+        ('Setor hafalan', Icons.qr_code_2, 'setor'),
+      if (cap.canPair) ('Simak setoran', Icons.qr_code_scanner, 'simak'),
+      if (cap.historyReadable) ('Riwayat', Icons.history, 'riwayat'),
+    ];
     return [
       for (final alert in _alerts)
-        ListTile(
-          title: Text(alert.label),
-          leading: const Icon(Icons.notifications_outlined),
-          onTap: () => openTahfidz(context, 'sesi', {'id': alert.id}),
+        Card(
+          child: ListTile(
+            title: Text(alert.label),
+            leading: const Icon(Icons.notifications_outlined),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openTahfidz(context, 'sesi', {'id': alert.id}),
+          ),
         ),
+      if (_resume case final id?)
+        Card(
+          color: const Color(0xffeef2ff),
+          child: ListTile(
+            leading: const Icon(
+              Icons.play_circle_outline,
+              color: Color(0xff3730a3),
+            ),
+            title: const Text('Lanjutkan sesi setoran'),
+            subtitle: const Text('Buka sesi untuk melihat status terbaru.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openTahfidz(context, 'sesi', {'id': id}),
+          ),
+        ),
+      if (target != null)
+        TahfidzTargetCard(
+          target,
+          onDetail: cap.canTarget ? () => openTahfidz(context, 'target') : null,
+          actions: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 8,
+            children: [
+              if (cap.canTarget)
+                FilledButton(
+                  onPressed: () => openTahfidz(context, 'latihan'),
+                  child: const Text('Lanjut menghafal'),
+                ),
+              if (cap.canPair)
+                OutlinedButton(
+                  onPressed: () => openTahfidz(context, 'setor'),
+                  child: const Text('Siapkan setoran'),
+                ),
+            ],
+          ),
+        )
+      else
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.flag_outlined, color: halaqahGreen),
+                const SizedBox(height: 10),
+                Text(
+                  'Belum ada target hafalan',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                if (cap.canTarget) ...[
+                  const SizedBox(height: 4),
+                  const Text('Pilih juz yang ingin dihafal.'),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => openTahfidz(context, 'target'),
+                    child: const Text('Tentukan target'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      if (actions.isNotEmpty)
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Aksi cepat',
+                  style: TextStyle(
+                    color: halaqahMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scaledWidth = MediaQuery.textScalerOf(context)
+                        .scale(132);
+                    final columns = constraints.maxWidth >= 2 * scaledWidth + 8
+                        ? 2
+                        : 1;
+                    final width =
+                        (constraints.maxWidth - 8 * (columns - 1)) / columns;
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (label, icon, section) in actions)
+                          SizedBox(
+                            width: width,
+                            child: Material(
+                              color: halaqahMint,
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: BorderRadius.all(
+                                  Radius.circular(12),
+                                ),
+                                side: BorderSide(color: halaqahControlBorder),
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () => openTahfidz(context, section),
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(icon, size: 18, color: halaqahGreen),
+                                      const SizedBox(width: 7),
+                                      Flexible(
+                                        child: Text(
+                                          label,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      if (data != null)
+        for (final (role, label) in [
+          ('reciter', 'Sebagai penyetor'),
+          ('listener', 'Sebagai penyimak'),
+        ])
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      color: halaqahMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 9),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _metric(
+                          data.count(role, 'completed_sessions'),
+                          'Sesi selesai',
+                        ),
+                      ),
+                      Expanded(
+                        child: _metric(
+                          data.count(role, 'distinct_peers'),
+                          role == 'reciter' ? 'Penyimak unik' : 'Penyetor unik',
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _metric(
+                          data.count(role, 'tested_ayahs'),
+                          role == 'reciter' ? 'Ayat diuji' : 'Ayat disimak',
+                        ),
+                      ),
+                      Expanded(
+                        child: _metric(
+                          tahfidzObject(data.activity[role])['exam_sessions']
+                                  as int? ??
+                              0,
+                          'Sesi ujian',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
       if (_notes.isNotEmpty)
         Card(
           child: Column(
@@ -346,66 +554,19 @@ class _TahfidzTargetsPageState extends State<TahfidzTargetsPage> {
             ],
           ),
         ),
-      if (_target case final target?)
-        TahfidzTargetCard(target)
-      else
-        const Card(child: ListTile(title: Text('Belum ada target hafalan'))),
-      if (data != null)
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                title: const Text('Ayat unik terverifikasi'),
-                trailing: Text('${data.verified}'),
-              ),
-              for (final (role, label) in [
-                ('reciter', 'Setoran'),
-                ('listener', 'Penyimakan'),
-              ])
-                ListTile(
-                  title: Text(label),
-                  subtitle: Text(
-                    '${data.count(role, 'completed_sessions')} sesi · ${data.count(role, 'distinct_peers')} rekan · ${data.count(role, 'tested_ayahs')} pengujian ayat',
-                  ),
-                ),
-            ],
-          ),
-        ),
-      if (_resume case final id?)
-        FilledButton.icon(
-          onPressed: () => openTahfidz(context, 'sesi', {'id': id}),
-          icon: const Icon(Icons.play_arrow),
-          label: const Text('Lanjutkan sesi'),
-        ),
-      if (cap.canTarget)
-        OutlinedButton(
-          onPressed: () => openTahfidz(context, 'target'),
-          child: const Text('Target hafalan'),
-        ),
-      if (cap.canTarget && _target != null)
-        OutlinedButton(
-          onPressed: () => openTahfidz(context, 'latihan'),
-          child: const Text('Latihan per ayat'),
-        ),
-      if (cap.canPair) ...[
-        FilledButton(
-          onPressed: _target == null
-              ? null
-              : () => openTahfidz(context, 'setor'),
-          child: const Text('Setor hafalan'),
-        ),
-        OutlinedButton(
-          onPressed: () => openTahfidz(context, 'simak'),
-          child: const Text('Simak teman'),
-        ),
-      ],
-      if (cap.historyReadable)
-        OutlinedButton(
-          onPressed: () => openTahfidz(context, 'riwayat'),
-          child: const Text('Riwayat Tahfidz'),
-        ),
     ];
   }
+
+  Widget _metric(int amount, String label) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('$amount', style: Theme.of(context).textTheme.titleLarge),
+        Text(label, style: const TextStyle(color: halaqahMuted)),
+      ],
+    ),
+  );
 
   List<Widget> _targetForm() => [
     if (_target case final target?) ...[
@@ -522,55 +683,7 @@ class _TahfidzTargetsPageState extends State<TahfidzTargetsPage> {
               (item.verse.ayah >= _milestone!.start &&
                   item.verse.ayah <= _milestone!.end),
         ))
-          Card(
-            child: ListTile(
-              title: Text(item.verse.label),
-              selected:
-                  _focused?.surah == item.verse.surah &&
-                  _focused?.ayah == item.verse.ayah,
-              onTap: () => setState(() => _focused = item.verse),
-              subtitle: Text(
-                item.revision
-                    ? 'Perlu diulang'
-                    : item.verified
-                    ? 'Terverifikasi'
-                    : switch (item.state) {
-                        'ready' => 'Siap disetor · belum terverifikasi',
-                        'learning' => 'Sedang dilatih · belum terverifikasi',
-                        _ => 'Belum terverifikasi',
-                      },
-              ),
-              trailing: PopupMenuButton<String>(
-                enabled: !_controller.busy,
-                tooltip: 'Simpan posisi dan status latihan',
-                initialValue: item.state,
-                onSelected: (state) async {
-                  final result = await _controller.send(
-                    TahfidzMutation.practice,
-                    {
-                      'p_target_id': _target!.id,
-                      'p_surah': item.verse.surah,
-                      'p_ayah': item.verse.ayah,
-                      'p_practice_state': state,
-                      'p_save_position': true,
-                    },
-                  );
-                  if (mounted && result != null) await _loadProgress();
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                    value: 'not_started',
-                    child: Text('Belum mulai'),
-                  ),
-                  PopupMenuItem(
-                    value: 'learning',
-                    child: Text('Sedang dilatih'),
-                  ),
-                  PopupMenuItem(value: 'ready', child: Text('Siap disetor')),
-                ],
-              ),
-            ),
-          ),
+          _practiceCard(item.verse, item.state, item.verified, item.revision),
       if (_morePractice)
         OutlinedButton(
           onPressed: _controller.busy ? null : () => _loadProgress(more: true),
@@ -578,6 +691,91 @@ class _TahfidzTargetsPageState extends State<TahfidzTargetsPage> {
         ),
     ],
   ];
+
+  Widget _practiceCard(
+    TahfidzVerse verse,
+    String state,
+    bool verified,
+    bool revision,
+  ) {
+    final selected =
+        _focused?.surah == verse.surah && _focused?.ayah == verse.ayah;
+    final busy = _controller.busy || _target?.active != true;
+    return Card(
+      color: selected ? halaqahMint : Colors.white,
+      child: Column(
+        children: [
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: halaqahCanvas,
+              child: Text('${verse.ayah}'),
+            ),
+            title: Text('Ayat ${verse.ayah}'),
+            subtitle: Text(
+              revision
+                  ? 'Perlu diulang'
+                  : verified
+                  ? 'Terverifikasi'
+                  : switch (state) {
+                      'learning' => 'Belajar',
+                      'ready' => 'Siap disetor',
+                      _ => 'Belum dilatih',
+                    },
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() => _focused = verse),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+            child: Row(
+              children: [
+                for (final (value, label) in [
+                  ('not_started', 'Belum'),
+                  ('learning', 'Belajar'),
+                  ('ready', 'Siap'),
+                ])
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Semantics(
+                        selected: state == value,
+                        child: state == value
+                            ? FilledButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _savePractice(verse, value),
+                                child: Text(label),
+                              )
+                            : OutlinedButton(
+                                onPressed: busy
+                                    ? null
+                                    : () => _savePractice(verse, value),
+                                child: Text(label),
+                              ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _savePractice(TahfidzVerse verse, String state) async {
+    final result = await _controller.send(TahfidzMutation.practice, {
+      'p_target_id': _target!.id,
+      'p_surah': verse.surah,
+      'p_ayah': verse.ayah,
+      'p_practice_state': state,
+      'p_save_position': true,
+    });
+    if (mounted && result != null) {
+      setState(() => _focused = verse);
+      await _loadProgress();
+    }
+  }
 
   List<Widget> _setor() => [
     if (_target == null)

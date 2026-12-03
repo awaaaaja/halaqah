@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/auth/session.dart';
+import '../../app/brand.dart';
 import '../attendance/attendance.dart';
 import '../attendance/meeting_page.dart';
 import 'directory_page.dart';
@@ -59,6 +60,7 @@ class RosterPage extends StatelessWidget {
     }
     return DirectoryPage<Person>(
       title: roster.label,
+      addLabel: roster == Roster.accounts ? 'Buat Akun' : null,
       load: (offset, term) =>
           repository.people(roster, offset: offset, search: term),
       sourceHeader: (_) => Column(
@@ -80,7 +82,12 @@ class RosterPage extends StatelessWidget {
                 builder: (_) =>
                     _AccountDialog<NewAccount>(repository: repository),
               );
-              if (form != null) await repository.createAccount(form);
+              if (form != null) {
+                await repository.createAccount(form);
+                if (context.mounted) {
+                  showHalaqahNotice(context, 'Akun berhasil dibuat.');
+                }
+              }
             }
           : null,
       item: (context, person, act) => ListTile(

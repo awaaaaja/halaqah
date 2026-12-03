@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme.dart';
 import 'tahfidz_controller.dart';
 import 'tahfidz_models.dart';
 
@@ -136,35 +137,78 @@ class TahfidzFrame extends StatelessWidget {
 }
 
 class TahfidzTargetCard extends StatelessWidget {
-  const TahfidzTargetCard(this.target, {super.key});
+  const TahfidzTargetCard(
+    this.target, {
+    super.key,
+    this.onDetail,
+    this.actions,
+  });
   final TahfidzTarget target;
+  final VoidCallback? onDetail;
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context) => Card(
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: const BorderSide(color: halaqahMintBorder),
+    ),
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Juz ${target.juz.join(', ')}',
-            style: Theme.of(context).textTheme.titleLarge,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Juz ${target.juz.join(', ')}',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              if (onDetail != null)
+                TextButton(onPressed: onDetail, child: const Text('Detail')),
+            ],
           ),
           if (target.date != null) Text('Tanggal target ${target.date}'),
           const SizedBox(height: 10),
+          Text(
+            'Ayat terverifikasi',
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(color: halaqahMuted),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${target.verified} / ${target.total}',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: halaqahGreenDark),
+                ),
+              ),
+              Text(
+                '${target.total == 0 ? 0 : (100 * target.verified / target.total).round()}%',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(color: halaqahGreen),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
           LinearProgressIndicator(
+            borderRadius: BorderRadius.circular(10),
+            minHeight: 8,
             value: target.total == 0
                 ? 0
                 : (target.verified / target.total).clamp(0, 1).toDouble(),
             semanticsLabel: 'Progres terverifikasi',
           ),
           const SizedBox(height: 8),
-          Text('${target.verified} dari ${target.total} ayat terverifikasi'),
           Text(
             '${target.practiced} dilatih · ${target.revision} perlu diulang',
           ),
           if (target.position case final position?)
             Text('Posisi terakhir · ${position.label}'),
+          if (actions case final row?) ...[const SizedBox(height: 12), row],
         ],
       ),
     ),

@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/auth/session.dart';
+import '../../app/brand.dart';
 import 'attendance.dart';
 
 class MemberQrPage extends StatefulWidget {
@@ -57,8 +58,10 @@ class _MemberQrPageState extends State<MemberQrPage> {
       );
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Kartu QR belum dapat dibagikan.')),
+        showHalaqahNotice(
+          context,
+          'Kartu QR belum dapat dibagikan.',
+          tone: HalaqahNoticeTone.error,
         );
       }
     } finally {

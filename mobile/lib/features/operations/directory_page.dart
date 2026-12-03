@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/brand.dart';
 import 'operations.dart';
 
 class DirectoryPage<T> extends StatefulWidget {
@@ -9,6 +10,7 @@ class DirectoryPage<T> extends StatefulWidget {
     required this.load,
     required this.item,
     this.add,
+    this.addLabel,
     this.showSearch = true,
     this.sourceHeader,
     this.leading,
@@ -23,6 +25,7 @@ class DirectoryPage<T> extends StatefulWidget {
   )
   item;
   final Future<void> Function(BuildContext context)? add;
+  final String? addLabel;
   final bool showSearch;
   final Widget Function(int revision)? sourceHeader;
   final Widget? leading;
@@ -98,8 +101,7 @@ class _DirectoryPageState<T> extends State<DirectoryPage<T>> {
         if (mounted) {
           setState(() => _mutating = false);
           if (issue != null) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text(issue)));
+            showHalaqahNotice(context, issue, tone: HalaqahNoticeTone.error);
           }
         }
       }
@@ -122,7 +124,7 @@ class _DirectoryPageState<T> extends State<DirectoryPage<T>> {
           tooltip: 'Muat ulang',
           icon: const Icon(Icons.refresh),
         ),
-        if (widget.add case final add?)
+        if (widget.add case final add? when widget.addLabel == null)
           IconButton(
             onPressed: _mutating ? null : () => _act(() => add(context)),
             tooltip: 'Tambah',
@@ -133,6 +135,18 @@ class _DirectoryPageState<T> extends State<DirectoryPage<T>> {
     body: SafeArea(
       child: Column(
         children: [
+          if (widget.add case final add? when widget.addLabel != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: FilledButton.icon(
+                  onPressed: _mutating ? null : () => _act(() => add(context)),
+                  icon: const Icon(Icons.add),
+                  label: Text(widget.addLabel!),
+                ),
+              ),
+            ),
           if (widget.showSearch)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),

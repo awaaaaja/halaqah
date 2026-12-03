@@ -3,6 +3,8 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/auth/session.dart';
+import '../../app/brand.dart';
+import '../../app/theme.dart';
 
 String formError(Object error, String fallback) {
   if (error is SessionIssue) return error.message;
@@ -151,53 +153,130 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => FormPage(
-    title: 'Halaqah',
-    children: [
-      Icon(
-        Icons.groups_outlined,
-        size: 48,
-        color: Theme.of(context).colorScheme.primary,
-      ),
-      const SizedBox(height: 16),
-      Text('Masuk', style: Theme.of(context).textTheme.headlineMedium),
-      const SizedBox(height: 24),
-      AutofillGroup(
-        child: Form(
-          key: _form,
-          child: Column(
-            children: [
-              TextFormField(
-                controller: _identifier,
-                validator: requiredText,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.username],
-                decoration: const InputDecoration(labelText: 'NIM atau email'),
-              ),
-              const SizedBox(height: 16),
-              PasswordInput(
-                controller: _password,
-                label: 'Kata sandi',
-                validator: requiredText,
-              ),
-            ],
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xffe2efe6), halaqahCanvas],
+          ),
+        ),
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 360;
+              return SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 16 : 24,
+                  vertical: 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 48).clamp(
+                      0.0,
+                      double.infinity,
+                    ),
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 384),
+                      child: Column(
+                        children: [
+                          const HalaqahLogo(size: 72),
+                          const SizedBox(height: 14),
+                          Text(
+                            'Absensi Liqa',
+                            style: text.headlineSmall?.copyWith(
+                              color: halaqahGreenDark,
+                            ),
+                          ),
+                          const Text(
+                            'Aplikasi Absensi Berbasis QR Code',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: halaqahMuted),
+                          ),
+                          const SizedBox(height: 26),
+                          Container(
+                            padding: EdgeInsets.all(compact ? 16 : 22),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: halaqahBorder),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x160c613a),
+                                  blurRadius: 30,
+                                  offset: Offset(0, 10),
+                                ),
+                              ],
+                            ),
+                            child: AutofillGroup(
+                              child: Form(
+                                key: _form,
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text('Masuk', style: text.titleLarge),
+                                    const SizedBox(height: 18),
+                                    TextFormField(
+                                      controller: _identifier,
+                                      validator: requiredText,
+                                      keyboardType: TextInputType.emailAddress,
+                                      textInputAction: TextInputAction.next,
+                                      autofillHints: const [
+                                        AutofillHints.username,
+                                      ],
+                                      decoration: const InputDecoration(
+                                        labelText: 'NIM atau email',
+                                        hintText: 'Masukkan NIM atau email',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    PasswordInput(
+                                      controller: _password,
+                                      label: 'Kata sandi',
+                                      validator: requiredText,
+                                    ),
+                                    if (_error case final error?)
+                                      FeedbackText(error, error: true),
+                                    const SizedBox(height: 18),
+                                    FilledButton(
+                                      onPressed: _busy ? null : _submit,
+                                      child: Text(
+                                        _busy ? 'Memeriksa…' : 'Masuk',
+                                      ),
+                                    ),
+                                    if (widget.allowSignup) ...[
+                                      const SizedBox(height: 12),
+                                      const Divider(),
+                                      TextButton(
+                                        onPressed: _busy
+                                            ? null
+                                            : () => context.push('/register'),
+                                        child: const Text('Daftar'),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
-      if (_error != null) FeedbackText(_error!, error: true),
-      const SizedBox(height: 24),
-      FilledButton(
-        onPressed: _busy ? null : _submit,
-        child: Text(_busy ? 'Memeriksa…' : 'Masuk'),
-      ),
-      if (widget.allowSignup)
-        TextButton(
-          onPressed: _busy ? null : () => context.push('/register'),
-          child: const Text('Daftar'),
-        ),
-    ],
-  );
+    );
+  }
 }
 
 class RegisterPage extends StatefulWidget {

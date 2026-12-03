@@ -1,5 +1,7 @@
 # Serah terima Halaqah ke staging
 
+**Uji Tahfidz 0.1.3 (2005).** APK ARM64 berukuran 15,01 MB dengan pembuatan akun Super Admin aktif. Pilot staging menunggu pemilihan grup melalui Pengaturan Tahfidz. [Unduh APK uji](../mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.3-uji.apk) · [Langkah uji Tahfidz](../docs-tahfidz/SPRINT-09-11-STAGING.md)
+
 **Status saat ini.** Migrasi tercatat sudah diterapkan ke Supabase staging `svuncbjrchcqjxelvgpp`. Bukti pada commit `13de727` mencatat 83/83 pemeriksaan Data API lulus. Paritas laporan web dan Flutter sudah diverifikasi dengan fixture staging. Uji perangkat, konfirmasi email, dan distribusi toko masih terbuka. [Bukti staging](#bukti-staging--1-desember-2026) · [Uji lanjutan](#uji-lanjutan-staging)
 
 Kandidat staging **0.1.1 (2003)** memakai ARM64, Android API 24 ke atas, dan tanda tangan internal yang sudah diverifikasi. Absensi, operasional, monitoring amalan, ASA, dan laporan aktif. Pendaftaran dan perubahan email tetap nonaktif. [Unduh APK staging 0.1.1](../mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.1-reports.apk)
@@ -97,6 +99,30 @@ APK baseline 0.1.0 diarsipkan sebagai `mobile/build/app/outputs/flutter-apk/app-
 
 APK baseline mengaktifkan absensi, operasional, monitoring amalan dan ASA dengan konfigurasi staging yang sudah diperiksa. Pendaftaran, perubahan email dan laporan nonaktif pada baseline. APK ini memakai `id.halaqah.mobile.staging`, versi `0.1.0`, version code `2001`.
 
+### APK staging ringkas untuk pemasangan langsung
+
+Jalankan dari `mobile/`. Opsi Gradle mengompres pustaka native pada APK `stagingRelease`, dan `--split-debug-info` menyimpan simbol Dart di luar APK. Simpan direktori simbol bersama versi build untuk membaca stack trace. Android mengekstrak pustaka native saat pemasangan. Ukuran terpasang dan waktu pemasangan perlu diukur terpisah. Pengemasan produksi dan opsi App Bundle mengikuti konfigurasi dasar. [Pengemasan pustaka native Android](https://developer.android.com/reference/tools/gradle-api/9.3/com/android/build/api/variant/JniLibsApkPackaging) · [Pengukuran ukuran Flutter](https://docs.flutter.dev/perf/app-size)
+
+```powershell
+$env:HALAQAH_COMPACT_STAGING_APK = 'true'
+try {
+    flutter build apk --release --flavor staging --split-per-abi --target-platform android-arm64 --build-name=0.1.2 --build-number=4 --dart-define-from-file=staging.local --split-debug-info=build/symbols/staging-0.1.2-2004
+} finally {
+    Remove-Item Env:HALAQAH_COMPACT_STAGING_APK
+}
+```
+
+**2 Desember 2026 WIB.** Kandidat ringkas memakai `id.halaqah.mobile.staging`, versi **0.1.2 (2004)**, ARM64 dan Android API 24 ke atas. Kedua build pembanding memakai source, versi, dan `staging.local` yang sama. Flag tetap mengikuti konfigurasi lokal, termasuk `ALLOW_ATTENDANCE_WRITES=false`, `ALLOW_SIGNUP=false`, dan `ALLOW_EMAIL_CHANGE=false`. [APK staging ringkas](../mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.2-lite.apk)
+
+| Build staging ARM64 | File APK | Estimasi unduhan `apkanalyzer` |
+|---|---:|---:|
+| Sprint 08, pengemasan standar | 29.095.869 B | 14.311.009 B |
+| Sprint 08, pengemasan ringkas dan simbol terpisah | **14.188.249 B** | **13.647.851 B** |
+
+Ukuran file turun **51,2%** dan estimasi unduhan turun **4,6%**. `libapp.so` sebelum kompresi turun dari 8.848.344 ke 7.537.624 B. Sebanyak 13 entri pustaka native, model scanner dan font laporan lolos perbandingan hash payload. Manifest mengaktifkan ekstraksi native. `zipalign` dan tanda tangan APK v2 lulus, dengan sertifikat yang sama seperti kandidat 0.1.1. SHA-256 APK `4F75CC248ACF081D7F82AAC79614E448D3D3E45181D109DBE96F8870FE0F1F9E`.
+
+`flutter analyze` lulus. Satu tes Realtime berbasis waktu gagal ketika suite berjalan bersamaan dengan Gradle. Uji ulang serial menghasilkan **63 lulus, 5 dilewati**. Graphify diperbarui pada scope tersanitasi sebelum dan sesudah perubahan Gradle tanpa perubahan topologi graf. Pemasangan, waktu startup, dan pemindaian kamera perangkat belum diukur.
+
 ## 6. Verifikasi optimasi lokal
 
 - Pembacaan absensi menggabungkan event Realtime selama satu pembacaan berlangsung. Fixture 30 event menghasilkan satu pembacaan susulan dan tetap menampilkan sesi yang telah ditutup. Daftar membuat widget baris saat dibutuhkan. Preview kamera tetap berjalan saat aplikasi memeriksa QR dan berhenti ketika konfirmasi tampil atau aplikasi masuk latar belakang.
@@ -143,11 +169,36 @@ Flag yang dapat diaktifkan untuk build uji: `ALLOW_ATTENDANCE_WRITES`, `ALLOW_OP
 
 **Temuan dan perbaikan.** Penggantian Murabbi dan hapus grup beranggota gagal `42P01` karena trigger `sync_murabbi_group()` (SECURITY DEFINER) memakai `groups` tanpa skema saat dipanggil dari RPC yang `SET search_path = ''`. Sebelum perbaikan, 4 dari 83 pemeriksaan gagal; setelah migrasi `20261201100000`, seluruh pemeriksaan lulus. Catatan kontrak: jangan memakai `update(...).select()` tanpa daftar kolom pada `profiles`, karena representasi penuh meminta SELECT `qr_token` yang memang dicabut. Klien web dan Flutter memakai `.select('id')`.
 
+## Kontras dan batas komponen pada 0.1.6
+
+- APK `mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.6-contrast.apk` (2008), 15.237.192 B, Android ARM64 API 24 ke atas. ZIP alignment dan tanda tangan v2 lulus, dengan sertifikat yang sama seperti versi 0.1.5. SHA-256 `E2B12796BDF0590A74F6D7669F9711D11C3ED0615C003E343612EDD6FE2A1820`.
+- Latar hijau lembut memisahkan kartu putih. Kartu, kolom input, dialog, panel **Lainnya**, header, dan navigasi bawah diberi garis tepi yang lebih jelas. Aksi cepat dan tab aktif menggunakan bidang hijau muda dengan garis tepi.
+- Screenshot fixture Flutter ada di `mobile/build/ui-screenshots-contrast/`. Alur anggota diperiksa pada lebar 320 dan 360 dp serta teks 150% pada 320 dp.
+- Analyzer bersih dan 73 tes Flutter lulus. Lima tes integrasi memerlukan konfigurasi fixture. Snapshot Graphify lokal tersedia di `graphify-out/2026-12-02-flutter-contrast-ui/`.
+
+## Pemeriksaan layout ponsel kecil pada 0.1.5
+
+- APK `mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.5-compact.apk` (2007), 15.239.540 B, Android ARM64 API 24 ke atas. Tanda tangan v2 dan ZIP alignment lulus, sertifikat cocok dengan versi 0.1.4. SHA-256 `49389F289D98CD84A6301CCB138D90E4BE26A24677E306AB49E4916C9FC884B3`.
+- Pada 320 dp, navigasi menampilkan tab utama dan **Lainnya**. Menu **Lainnya** menampilkan tab sekunder sebagai daftar. Lebar navigasi dihitung ulang saat ukuran teks berubah.
+- Form login memakai padding lebih kecil di bawah 360 dp. Tombol utama Hafalan ditumpuk dan aksi cepat beralih ke satu kolom ketika ruang tidak cukup untuk dua kolom.
+- Screenshot Flutter dengan data sintetis ada di `mobile/build/ui-screenshots/`. Tes widget memeriksa login, QR Saya, pemilihan tab Hafalan, menu Lainnya, akses Profil, lebar 320 dan 360 dp, serta ukuran teks 150% pada 320 dp.
+- Analyzer bersih. 73 tes Flutter lulus dan 5 integrasi dilewati sesuai konfigurasi fixture. Snapshot Graphify lokal berada di `graphify-out/2026-12-02-flutter-compact-ui/`.
+
+## APK staging 0.1.4 dengan tampilan web
+
+- Paket `mobile/build/app/outputs/flutter-apk/app-arm64-v8a-staging-0.1.4-web.apk` menggunakan `id.halaqah.mobile.staging`, build 2006, Android ARM64 dengan minimum API 24. Ukuran 15.236.996 B, estimasi unduhan 14.658.581 B. Pemeriksaan ZIP alignment dan tanda tangan v2 lulus. Sertifikat cocok dengan kandidat staging 0.1.3. SHA-256 `D38E7B851D2D26FE783248A776F40E7A4D43999428F7207EFE903DDED2B037E6`.
+- Saat masuk, anggota membuka **QR Saya**, Murabbi membuka **Sesi Liqa**, dan Super Admin membuka **Dashboard**. Navigasi bawah mengikuti role. Di profil anggota tersedia **Riwayat Kehadiran** dan **Hasil ASA**. Di layar akun Super Admin tersedia tombol **Buat Akun**.
+- Warna, tipografi, dan logo berasal dari web. Logo tampil di layar masuk, ikon launcher dan splash Android. Pergantian halaman menggunakan fade dan pergeseran pendek. Notifikasi aksi yang diperbarui meluncur dari atas. Animasi mengikuti preferensi perangkat.
+- Buka **Tahfidz → Pengaturan Tahfidz** dari akun Super Admin untuk memilih grup pilot. Untuk menguji alur anggota, aktifkan fitur pada grup sintetis yang dipilih, masuk ulang dengan anggota aktif dari grup tersebut, lalu buka tab **Hafalan**. Kandidat APK menggunakan Supabase staging. Pengaturan pilot dikendalikan dari server.
+- Graphify scope source menghasilkan 3.009 simpul dan 3.948 hubungan. Query menemukan komponen navigasi, transisi, notifikasi, dan kartu target serta hubungannya dengan provider dan halaman yang sudah ada. Snapshot lokal berada di `graphify-out/2026-12-02-flutter-web-ui-verified/`.
+- Build web dan analyzer Flutter lulus. Suite Flutter mencatat 72 lulus dan 5 tes integrasi dilewati karena konfigurasi fixture belum dipasang pada sesi tes tersebut. Tes widget memeriksa layar 320 dp, perpindahan tab, serta animasi dan tombol tutup notifikasi. Instalasi, gestur, dan kamera masih perlu diuji di perangkat fisik.
+
 ## Uji lanjutan staging
 
 - Browser Chromium menjalankan web lokal terhadap Data API staging. Flutter menjalankan repository, snapshot, dan encoder rilis terhadap proyek staging dan fixture sintetis yang sama. Empat kasus lulus meliputi semua kelompok, satu kelompok, satu status, dan hasil kosong. Masing-masing menghasilkan 3/3, 2/2, 1/1, dan 0/0 sesi/check-in. Ekspor menghasilkan 4, 3, dan 1 baris data dengan satu baris pengganti untuk sesi kosong ketika semua status dipilih. Sel XLSX termasuk waktu bertipe tanggal cocok hingga detik. Isi PDF diperiksa melalui ekstraksi teks. Waktu mengikuti zona lokal klien.
 - Web menerapkan kelompok dan status di server sebelum batas hasil, lalu mengunci hasil sesuai filter saat tombol **Cari** ditekan. Flutter menetapkan urutan ID secara eksplisit. Kedua format menyimpan atau menampilkan waktu sampai detik.
 - Realtime staging lulus untuk `sessions` dengan JWT Super Admin sintetis. Setelah WebSocket ditutup, perubahan selama putus terbaca melalui snapshot PostgREST setelah subscribe ulang, lalu event baru kembali diterima. Uji ini berjalan dengan SDK Supabase JavaScript. Reconnect melalui siklus hidup aplikasi native masih perlu uji perangkat.
+- **Buat Akun** lewat `admin-create-user` memakai Auth Admin API dengan `email_confirm: true` dan menghasilkan akun aktif tanpa pengiriman email. Tiga pembuatan akun berturut-turut lulus di staging. **Setujui Akun** lewat RPC `approve_user` mengubah status anggota menjadi aktif tanpa mengirim email. Uji staging lulus untuk dua profil pending. Profil yang emailnya masih belum terkonfirmasi tetap memerlukan konfirmasi untuk login. Semua fixture uji dihapus. [Supabase Admin Create User](https://supabase.com/docs/reference/javascript/auth-admin-createuser)
 - Auth staging mengizinkan signup dan mewajibkan konfirmasi. Alamat sintetis ditolak dengan `email_address_invalid`. Permintaan signup PKCE ke inbox uji yang ditentukan pemilik ditolak dengan HTTP 429 `over_email_send_rate_limit`. Pengiriman dan pembukaan tautan belum terverifikasi. Ulangi setelah kuota staging tersedia dan mulai signup pada perangkat yang akan membuka tautan agar verifier PKCE tersedia. `ALLOW_SIGNUP` dan `ALLOW_EMAIL_CHANGE` tetap nonaktif. [Supabase Auth SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 - APK staging 0.1.1 (2003) berukuran **30.864.821 B** dengan estimasi unduhan **15.095.578 B** dari `apkanalyzer`. Tanda tangan APK v2 lulus verifikasi. SHA-256 `38C51D66949C1E938E79ECD48E780B86DC796B55B3578F8AA8D1FD182CB675F7`.
 - Jalankan `node mobile/tool/smoke_staging_report.mjs <supabase-cli> <playwright-core> <flutter> <python>` dari root repo dengan CLI Supabase yang sudah memiliki akses staging dan Python yang memuat `pypdf`. Gunakan `--reports-only` untuk paritas laporan, atau `--realtime-auth-only` dengan path CLI saja untuk memeriksa reconnect dan respons signup. Skrip membatasi target ke ref staging, membuat fixture sekali pakai dan menghapusnya setelah eksekusi.

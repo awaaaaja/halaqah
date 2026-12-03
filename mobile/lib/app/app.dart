@@ -20,6 +20,8 @@ import '../features/study/worship_page.dart';
 import '../features/tahfidz/tahfidz_repository.dart';
 import '../features/tahfidz/tahfidz_route.dart';
 import '../features/tahfidz/tahfidz_widgets.dart';
+import 'brand.dart';
+import 'role_navigation.dart';
 import 'theme.dart';
 
 class HalaqahApp extends ConsumerStatefulWidget {
@@ -121,47 +123,74 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
           path: '/session',
           builder: (_, _) => SessionPage(session: _session),
         ),
-        for (final role in Role.values)
-          GoRoute(
-            path: role.home,
-            builder: (_, _) => _shell(role, false),
-            routes: [
-              GoRoute(path: 'profil', builder: (_, _) => _shell(role, true)),
-              for (final section in _operationsRoutes(role))
-                GoRoute(
-                  path: section,
-                  builder: (_, _) => _operationsPage(role, section),
-                ),
-              for (final section in _attendanceRoutes(role))
-                GoRoute(
-                  path: section,
-                  builder: (_, _) => _attendancePage(role, section),
-                ),
-              for (final section in _studyRoutes(role))
-                GoRoute(
-                  path: section.$1,
-                  builder: (_, _) => _studyPage(role, section.$1),
-                ),
+        ShellRoute(
+          builder: (_, state, child) => _withNavigation(state.uri.path, child),
+          routes: [
+            for (final role in Role.values)
               GoRoute(
-                path: 'hafalan',
-                builder: (_, _) => _tahfidzPage(role, '', const {}),
+                path: role.home,
+                builder: (_, _) => _shell(role, false),
                 routes: [
-                  for (final section in _tahfidzSections(role))
+                  GoRoute(
+                    path: 'profil',
+                    builder: (_, _) => _shell(role, true),
+                  ),
+                  for (final section in _operationsRoutes(role))
                     GoRoute(
                       path: section,
-                      builder: (_, state) => _tahfidzPage(
-                        role,
-                        section,
-                        state.uri.queryParameters,
-                      ),
+                      builder: (_, _) => _operationsPage(role, section),
                     ),
+                  for (final section in _attendanceRoutes(role))
+                    GoRoute(
+                      path: section,
+                      builder: (_, _) => _attendancePage(role, section),
+                    ),
+                  for (final section in _studyRoutes(role))
+                    GoRoute(
+                      path: section.$1,
+                      builder: (_, _) => _studyPage(role, section.$1),
+                    ),
+                  GoRoute(
+                    path: 'hafalan',
+                    builder: (_, _) => _tahfidzPage(role, '', const {}),
+                    routes: [
+                      for (final section in _tahfidzSections(role))
+                        GoRoute(
+                          path: section,
+                          builder: (_, state) => _tahfidzPage(
+                            role,
+                            section,
+                            state.uri.queryParameters,
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
+          ],
+        ),
       ],
     );
   }
+
+  Widget _withNavigation(String path, Widget child) => ListenableBuilder(
+    listenable: _session,
+    builder: (_, _) {
+      final profile = _session.profile;
+      if (_session.phase != SessionPhase.active || profile == null) {
+        return child;
+      }
+      return HalaqahRoleNavigation(
+        key: ValueKey((profile.id, profile.role)),
+        profile: profile,
+        path: path,
+        attendance: ref.read(attendanceRepositoryProvider) != null,
+        operations: ref.read(operationsRepositoryProvider) != null,
+        study: ref.read(studyProvider) != null,
+        child: child,
+      );
+    },
+  );
 
   static List<String> _attendanceRoutes(Role role) => switch (role) {
     Role.member => const ['qr', 'kehadiran'],
@@ -259,6 +288,23 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
 
   String _activeDestination(String path, Role role) {
     if (_isTahfidzPath(path, role)) return path;
+    if (const {
+      '/',
+      '/login',
+      '/register',
+      '/pending',
+      '/session',
+    }.contains(path)) {
+      return switch (role) {
+        Role.member when ref.read(attendanceRepositoryProvider) != null =>
+          '${role.home}/qr',
+        Role.mentor when ref.read(attendanceRepositoryProvider) != null =>
+          '${role.home}/sesi',
+        Role.operator when ref.read(operationsRepositoryProvider) != null =>
+          '${role.home}/ringkasan',
+        _ => role.home,
+      };
+    }
     final routes = [
       'profil',
       ..._attendanceRoutes(role),
@@ -336,6 +382,9 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
           repository: repository,
           groupId: groupId,
           scanMode: section == 'scan',
+          openHistory: section == 'sesi'
+              ? () => context.push('/mentor/riwayat-sesi')
+              : null,
         ),
         _ when groupId != null => AttendanceHistoryPage<Meeting>(
           key: key,
@@ -385,12 +434,15 @@ class _HalaqahAppState extends ConsumerState<HalaqahApp> {
 
   @override
   Widget build(BuildContext context) => MaterialApp.router(
+    debugShowCheckedModeBanner: false,
     title: 'Halaqah',
     theme: halaqahTheme(),
     locale: const Locale('id', 'ID'),
     supportedLocales: const [Locale('id', 'ID')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     routerConfig: _router,
+    builder: (_, child) =>
+        HalaqahNoticeHost(child: child ?? const SizedBox.shrink()),
   );
 }
 
@@ -455,35 +507,53 @@ class RoleShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, icon) = switch (profile.role) {
-      Role.member => ('Beranda', Icons.home_outlined),
-      Role.mentor => ('Sesi', Icons.event_note_outlined),
-      Role.operator => ('Ringkasan', Icons.dashboard_outlined),
+    final label = switch (profile.role) {
+      Role.member => 'Beranda',
+      Role.mentor => 'Beranda',
+      Role.operator => 'Dashboard',
     };
-    final wide = MediaQuery.sizeOf(context).width >= 600;
-    void select(int index) {
-      context.go(
-        index == 0 ? profile.role.home : '${profile.role.home}/profil',
-      );
-    }
-
     final content = showProfile
         ? ProfilePage(
             profile: profile,
             session: session,
             allowEmailChange: allowEmailChange && profile.role == Role.member,
+            shortcuts: [
+              if (profile.role == Role.member && attendanceAvailable)
+                OutlinedButton.icon(
+                  onPressed: () => context.push('/anggota/kehadiran'),
+                  icon: const Icon(Icons.history),
+                  label: const Text('Riwayat Kehadiran'),
+                ),
+              if (profile.role == Role.member &&
+                  studySections.any((section) => section.$1 == 'asa'))
+                OutlinedButton.icon(
+                  onPressed: () => context.push('/anggota/asa'),
+                  icon: const Icon(Icons.assessment_outlined),
+                  label: const Text('Hasil ASA'),
+                ),
+            ],
           )
         : ListView(
             padding: const EdgeInsets.all(16),
             children: [
               Card(
-                color: Theme.of(context).colorScheme.primaryContainer,
+                clipBehavior: Clip.antiAlias,
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(icon, size: 32),
+                      Row(
+                        children: [
+                          const HalaqahLogo(size: 44),
+                          const SizedBox(width: 12),
+                          Text(
+                            'Halaqah',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(color: halaqahGreenDark),
+                          ),
+                        ],
+                      ),
                       const SizedBox(height: 16),
                       Text(
                         profile.name,
@@ -558,42 +628,13 @@ class RoleShell extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(showProfile ? 'Profil' : label)),
       body: SafeArea(
-        child: wide
-            ? Row(
-                children: [
-                  NavigationRail(
-                    selectedIndex: showProfile ? 1 : 0,
-                    labelType: NavigationRailLabelType.all,
-                    onDestinationSelected: select,
-                    destinations: [
-                      NavigationRailDestination(
-                        icon: Icon(icon),
-                        label: Text(label),
-                      ),
-                      const NavigationRailDestination(
-                        icon: Icon(Icons.person_outline),
-                        label: Text('Profil'),
-                      ),
-                    ],
-                  ),
-                  Expanded(child: content),
-                ],
-              )
-            : content,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: content,
+          ),
+        ),
       ),
-      bottomNavigationBar: wide
-          ? null
-          : NavigationBar(
-              selectedIndex: showProfile ? 1 : 0,
-              onDestinationSelected: select,
-              destinations: [
-                NavigationDestination(icon: Icon(icon), label: label),
-                const NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  label: 'Profil',
-                ),
-              ],
-            ),
     );
   }
 }

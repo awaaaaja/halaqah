@@ -14,10 +14,12 @@ class MeetingPage extends StatefulWidget {
     required this.repository,
     required this.groupId,
     required this.scanMode,
+    this.openHistory,
   });
   final AttendanceRepository repository;
   final String? groupId;
   final bool scanMode;
+  final VoidCallback? openHistory;
 
   @override
   State<MeetingPage> createState() => _MeetingPageState();
@@ -169,6 +171,12 @@ class _MeetingPageState extends State<MeetingPage> {
         title: Text(title),
         content: Text(detail),
         actions: [
+          if (widget.openHistory case final openHistory?)
+            IconButton(
+              tooltip: 'Riwayat Sesi',
+              onPressed: openHistory,
+              icon: const Icon(Icons.history),
+            ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Batal'),

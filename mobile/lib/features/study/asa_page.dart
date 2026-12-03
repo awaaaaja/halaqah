@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/session.dart';
+import '../../app/brand.dart';
 import '../operations/directory_page.dart';
 import 'asa.dart';
 import 'report.dart';
@@ -288,8 +289,11 @@ class _MentorScores extends StatelessWidget {
       );
     } catch (error) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(studyError(error))));
+        showHalaqahNotice(
+          context,
+          studyError(error),
+          tone: HalaqahNoticeTone.error,
+        );
       }
     }
   }
